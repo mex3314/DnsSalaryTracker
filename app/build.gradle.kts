@@ -17,10 +17,23 @@ android {
         buildConfigField("String", "GITHUB_OWNER", "\"mex3314\"")
         buildConfigField("String", "GITHUB_REPO", "\"DnsSalaryTracker\"")
     }
+    val ciKeystorePath = System.getenv("CI_KEYSTORE_FILE")
+    if (!ciKeystorePath.isNullOrBlank()) {
+        signingConfigs.create("ciRelease") {
+            storeFile = file(ciKeystorePath)
+            storePassword = System.getenv("CI_KEYSTORE_PASSWORD") ?: "android"
+            keyAlias = System.getenv("CI_KEY_ALIAS") ?: "androiddebugkey"
+            keyPassword = System.getenv("CI_KEY_PASSWORD") ?: "android"
+        }
+    }
     buildTypes {
         release {
-            // РўРѕС‚ Р¶Рµ РєР»СЋС‡, С‡С‚Рѕ Сѓ С‚РµРєСѓС‰РµР№ debug-СѓСЃС‚Р°РЅРѕРІРєРё: РѕР±РЅРѕРІР»РµРЅРёРµ СЃС‚Р°РІРёС‚СЃСЏ РїРѕРІРµСЂС… Р±РµР· СѓРґР°Р»РµРЅРёСЏ РґР°РЅРЅС‹С….
-            signingConfig = signingConfigs.getByName("debug")
+            // Локально и в CI используется один и тот же ключ: обновление ставится поверх без удаления данных.
+            signingConfig = if (!ciKeystorePath.isNullOrBlank()) {
+                signingConfigs.getByName("ciRelease")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
