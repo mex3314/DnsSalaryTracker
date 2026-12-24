@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
@@ -33,21 +33,33 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dns.salarytracker.data.local.AppDatabase
 import com.dns.salarytracker.data.model.GrowthCalculator
+import com.dns.salarytracker.data.model.SnapshotChange
+import com.dns.salarytracker.data.model.SalaryTimeline
 import com.dns.salarytracker.data.repository.SheetsRepository
 import com.dns.salarytracker.data.settings.AppSettingsStore
 import com.dns.salarytracker.ui.components.SalaryOverview
+import com.dns.salarytracker.ui.components.formatSignedMoney
 import com.dns.salarytracker.ui.components.softShadow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+private val homeShortDate = DateTimeFormatter.ofPattern("dd.MM")
 
 @Composable
-fun HomeScreen(selectedEmployeeId: Long?, selectedStoreId: Long?) {
+fun HomeScreen(
+    selectedEmployeeId: Long?,
+    selectedStoreId: Long?,
+    onOpenLatestSnapshot: ((String) -> Unit)? = null,
+) {
     val context = LocalContext.current
     val appContext = context.applicationContext
     val scope = rememberCoroutineScope()
@@ -106,11 +118,25 @@ fun HomeScreen(selectedEmployeeId: Long?, selectedStoreId: Long?) {
                         runCatching {
                             SheetsRepository(appContext).syncSalaryOnly(
                                 salaryUrl,
-                                settings?.salaryEmployeeId,
+                                settings?.salaryEmployeeId ?: selectedEmployee.id,
                             )
                         }.onSuccess { count ->
-                            refreshStatus = if (count > 0) {
-                                "Обновлено · получено записей: $count"
+                            if (count > 0) {
+                                val yesterdayDate = LocalDate.now().minusDays(1)
+                                val yesterday = db.snapshotDao().getByDate(
+                                    selectedEmployee.id,
+                                    yesterdayDate.toString(),
+                                )
+                                val beforeYesterday = db.snapshotDao().getByDate(
+                                    selectedEmployee.id,
+                                    yesterdayDate.minusDays(1).toString(),
+                                )
+                                refreshStatus = if (yesterday != null && beforeYesterday != null) {
+                                    val delta = yesterday.currentSalary - beforeYesterday.currentSalary
+                                    "Снимки сохранены · прибавка за вчера: ${formatSignedMoney(delta)}"
+                                } else {
+                                    "Снимки сохранены · обновлено записей: $count. Для расчёта за вчера нужны снимки за вчера и позавчера."
+                                }
                             } else {
                                 "Новый снимок не создан — проверьте ссылку и доступ к таблице"
                             }
@@ -161,18 +187,120 @@ fun HomeScreen(selectedEmployeeId: Long?, selectedStoreId: Long?) {
                 "Добавьте ссылку на Google-таблицу в «Настройках» и нажмите «Сохранить и обновить».",
             )
             else -> {
-                snapshots.lastOrNull()?.let {
-                    Text(
-                        "Последний снимок в таблице: ${it.date}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                val latestSnapshot = snapshots.maxByOrNull { it.date }
+                val yesterdayChange = remember(snapshots) {
+                    SalaryTimeline.yesterdayChange(snapshots)
+                }
+                val latestChange = remember(snapshots) {
+                    SalaryTimeline.latestChange(snapshots)
+                }
+
+                Text(
+                    "Последний снимок в таблице: ${latestSnapshot?.date.orEmpty()}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    HomeDeltaCard(
+                        modifier = Modifier.weight(1f),
+                        title = "За вчера",
+                        change = yesterdayChange,
+                        missingText = "Нет снимка за вчера",
+                    )
+                    HomeDeltaCard(
+                        modifier = Modifier.weight(1f),
+                        title = "Последний снимок",
+                        change = latestChange,
+                        missingText = "Нет прибавки",
                     )
                 }
-                GrowthCalculator.calculate(snapshots)?.let { SalaryOverview(it) }
+
+                GrowthCalculator.calculate(snapshots)?.let { growth ->
+                    SalaryOverview(
+                        growth = growth,
+                        onClick = {
+                            latestSnapshot?.let { latest ->
+                                onOpenLatestSnapshot?.invoke(latest.date)
+                            }
+                        },
+                    )
+                }
             }
         }
     }
 }
+
+@Composable
+private fun HomeDeltaCard(
+    modifier: Modifier,
+    title: String,
+    change: SnapshotChange?,
+    missingText: String,
+) {
+    Card(
+        modifier = modifier.softShadow(radius = 18.dp, elevation = 3.dp),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val delta = change?.salaryDelta
+            if (delta != null && change.previousDate != null) {
+                Text(
+                    formatSignedMoney(delta),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = when {
+                        delta > 0L -> Color(0xFF16A34A)
+                        delta < 0L -> Color(0xFFDC2626)
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
+                )
+                Text(
+                    text = if (change.isExactPreviousDay) {
+                        "За день (к позавчерашнему)"
+                    } else {
+                        "От снимка ${shortHomeDate(change.previousDate)}"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "Бонусы: ${formatSignedMoney(change.bonusDelta ?: 0L)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            } else {
+                Text(
+                    "—",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    if (change != null) "Нет прошлого снимка для сравнения" else missingText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+private fun shortHomeDate(iso: String): String =
+    runCatching { LocalDate.parse(iso).format(homeShortDate) }.getOrDefault(iso)
 
 @Suppress("DEPRECATION")
 private fun isOnline(context: Context): Boolean {

@@ -70,6 +70,7 @@ fun MainScreen() {
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
     var currentRoute by rememberSaveable { mutableStateOf(DnsDestination.Home.route) }
+    var payoutFocusDate by rememberSaveable { mutableStateOf<String?>(null) }
     val currentDestination = DnsDestinations.firstOrNull { it.route == currentRoute } ?: DnsDestination.Home
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val hazeState = remember { HazeState() }
@@ -204,9 +205,19 @@ fun MainScreen() {
                         label = "tabCrossfade",
                     ) { destination ->
                         when (destination) {
-                            DnsDestination.Home -> HomeScreen(selectedEmployeeId, selectedStoreId)
+                            DnsDestination.Home -> HomeScreen(
+                                selectedEmployeeId = selectedEmployeeId,
+                                selectedStoreId = selectedStoreId,
+                                onOpenLatestSnapshot = { date ->
+                                    payoutFocusDate = date
+                                    currentRoute = DnsDestination.Payouts.route
+                                },
+                            )
                             DnsDestination.Schedule -> ScheduleScreen(selectedEmployeeId)
-                            DnsDestination.Payouts -> PayoutsScreen(selectedEmployeeId)
+                            DnsDestination.Payouts -> PayoutsScreen(
+                                selectedEmployeeId = selectedEmployeeId,
+                                requestedDate = payoutFocusDate,
+                            )
                             DnsDestination.Settings -> SettingsScreen()
                         }
                     }
@@ -223,7 +234,10 @@ fun MainScreen() {
                 )
             },
             selectedId = currentRoute,
-            onItemSelected = { currentRoute = it.id },
+            onItemSelected = {
+                payoutFocusDate = null
+                currentRoute = it.id
+            },
             hazeState = hazeState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)

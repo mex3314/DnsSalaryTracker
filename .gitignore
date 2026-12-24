@@ -32,3 +32,4 @@ ui_flow*/
 
 /*.apk
 /verify_*.json
+.tmp/

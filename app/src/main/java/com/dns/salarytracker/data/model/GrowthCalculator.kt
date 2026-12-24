@@ -16,6 +16,8 @@ data class SalaryGrowth(
     val monthBonusDelta: Long,
     /** Дата первого снимка месяца — база месячного прироста. */
     val monthStartDate: String,
+    val oklad: Long = 0L,
+    val fixedBonus: Long = 0L,
 )
 
 /**
@@ -41,6 +43,8 @@ object GrowthCalculator {
             monthDelta = today.currentSalary - monthStart.currentSalary,
             monthBonusDelta = today.totalBonus - monthStart.totalBonus,
             monthStartDate = monthStart.date,
+            oklad = today.oklad,
+            fixedBonus = today.fixedBonus,
         )
     }
 
