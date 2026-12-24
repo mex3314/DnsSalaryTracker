@@ -1,0 +1,303 @@
+package com.dns.salarytracker.ui
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dns.salarytracker.data.local.AppDatabase
+import com.dns.salarytracker.data.settings.AppSettingsStore
+import com.dns.salarytracker.data.update.AppUpdateInfo
+import com.dns.salarytracker.data.update.AppUpdateManager
+import com.dns.salarytracker.ui.components.AnimatedBackground
+import com.dns.salarytracker.ui.components.GlassNavItem
+import com.dns.salarytracker.ui.components.GlassNavigationBar
+import com.dns.salarytracker.ui.components.SelectionDialog
+import com.dns.salarytracker.ui.components.TopPill
+import com.dns.salarytracker.ui.navigation.DnsDestination
+import com.dns.salarytracker.ui.navigation.DnsDestinations
+import com.dns.salarytracker.ui.screens.HomeScreen
+import com.dns.salarytracker.ui.screens.PayoutsScreen
+import com.dns.salarytracker.ui.screens.ScheduleScreen
+import com.dns.salarytracker.ui.screens.SettingsScreen
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.launch
+import java.io.File
+
+@Composable
+fun MainScreen() {
+    val context = LocalContext.current
+    val appContext = context.applicationContext
+    val scope = rememberCoroutineScope()
+    val database = remember { AppDatabase.getInstance(context) }
+    val settingsStore = remember { AppSettingsStore(appContext) }
+    val updateManager = remember { AppUpdateManager(appContext) }
+    val settings by settingsStore.settingsFlow.collectAsStateWithLifecycle(initialValue = null)
+    val employees by database.catalogDao().observeEmployees()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val stores by database.catalogDao().observeStores()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+
+    var currentRoute by rememberSaveable { mutableStateOf(DnsDestination.Home.route) }
+    val currentDestination = DnsDestinations.firstOrNull { it.route == currentRoute } ?: DnsDestination.Home
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val hazeState = remember { HazeState() }
+
+    var showPicker by rememberSaveable { mutableStateOf(false) }
+    var selectedEmployeeId by remember { mutableStateOf<Long?>(null) }
+    var selectedStoreId by remember { mutableStateOf<Long?>(null) }
+    var viewerRestored by remember { mutableStateOf(false) }
+
+    var updateDialogOpen by remember { mutableStateOf(false) }
+    var updateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var updateStatus by remember { mutableStateOf("") }
+    var updateBusy by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableIntStateOf(0) }
+    var downloadedFile by remember { mutableStateOf<File?>(null) }
+
+    LaunchedEffect(settings, employees) {
+        val currentSettings = settings ?: return@LaunchedEffect
+        if (viewerRestored) return@LaunchedEffect
+        val savedId = currentSettings.viewerEmployeeId
+        if (savedId == null) {
+            viewerRestored = true
+        } else {
+            val employee = employees.firstOrNull { it.id == savedId }
+            if (employee != null) {
+                selectedEmployeeId = employee.id
+                selectedStoreId = employee.storeId
+                viewerRestored = true
+            } else if (employees.isNotEmpty()) {
+                viewerRestored = true
+            }
+        }
+    }
+
+    fun openDownloadedInstaller() {
+        val file = downloadedFile ?: return
+        runCatching {
+            if (updateManager.canRequestPackageInstalls()) {
+                updateManager.launchInstaller(file)
+            } else {
+                updateManager.openInstallPermissionSettings()
+                updateStatus = "Разрешите установку из этого источника, затем вернитесь и нажмите «Установить»."
+            }
+        }.onFailure {
+            updateStatus = "Не удалось открыть установщик: ${it.message}"
+        }
+    }
+
+    fun startDownload() {
+        val info = updateInfo ?: return
+        if (updateBusy) return
+        scope.launch {
+            updateBusy = true
+            updateStatus = "Скачивание APK…"
+            downloadProgress = 0
+            runCatching {
+                updateManager.downloadUpdate(info) { progress -> downloadProgress = progress }
+            }.onSuccess { file ->
+                downloadedFile = file
+                updateStatus = "APK загружен. Запускаю установщик…"
+                openDownloadedInstaller()
+            }.onFailure { error ->
+                updateStatus = "Ошибка скачивания: ${error.message ?: "неизвестная ошибка"}"
+            }
+            updateBusy = false
+        }
+    }
+
+    fun checkForUpdates(manual: Boolean) {
+        if (updateBusy) return
+        scope.launch {
+            updateBusy = true
+            if (manual) {
+                updateDialogOpen = true
+                updateStatus = "Проверяю GitHub Releases…"
+            }
+            val result = updateManager.checkForUpdate()
+            updateInfo = result.update
+            downloadProgress = 0
+            if (result.update != null) {
+                downloadedFile = null
+                updateStatus = ""
+                updateDialogOpen = true
+            } else if (manual) {
+                updateStatus = result.message
+            }
+            updateBusy = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        // При каждом новом входе проверяем релизы, но только при доступном интернете.
+        if (updateManager.isNetworkAvailable()) checkForUpdates(manual = false)
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        AnimatedBackground(dark = isDark)
+        Box(Modifier.fillMaxSize().hazeSource(hazeState)) {
+            Scaffold(
+                containerColor = Color.Transparent,
+                topBar = {
+                    TopPill(
+                        hasNewChanges = false,
+                        onNotificationsClick = { },
+                        onSelectEmployeeClick = { showPicker = true },
+                        updateAvailable = updateInfo != null,
+                        onUpdateClick = {
+                            if (updateInfo != null && !updateBusy) updateDialogOpen = true
+                            else checkForUpdates(manual = true)
+                        },
+                    )
+                },
+            ) { padding ->
+                Box(modifier = Modifier.padding(padding)) {
+                    Crossfade(
+                        targetState = currentDestination,
+                        animationSpec = tween(180),
+                        label = "tabCrossfade",
+                    ) { destination ->
+                        when (destination) {
+                            DnsDestination.Home -> HomeScreen(selectedEmployeeId, selectedStoreId)
+                            DnsDestination.Schedule -> ScheduleScreen(selectedEmployeeId)
+                            DnsDestination.Payouts -> PayoutsScreen(selectedEmployeeId)
+                            DnsDestination.Settings -> SettingsScreen()
+                        }
+                    }
+                }
+            }
+        }
+
+        GlassNavigationBar(
+            items = DnsDestinations.map { destination ->
+                GlassNavItem(
+                    id = destination.route,
+                    label = destination.label,
+                    iconRes = destination.iconRes,
+                )
+            },
+            selectedId = currentRoute,
+            onItemSelected = { currentRoute = it.id },
+            hazeState = hazeState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 16.dp),
+        )
+    }
+
+    if (showPicker) {
+        SelectionDialog(
+            stores = stores,
+            employees = employees,
+            initialStoreId = selectedStoreId,
+            initialEmployeeId = selectedEmployeeId,
+            onConfirm = { storeId, employeeId ->
+                selectedStoreId = storeId
+                selectedEmployeeId = employeeId
+                showPicker = false
+                scope.launch { settingsStore.saveViewerEmployeeId(employeeId) }
+            },
+            onDismiss = { showPicker = false },
+        )
+    }
+
+    if (updateDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { if (!updateBusy) updateDialogOpen = false },
+            title = {
+                Text(if (updateInfo != null) "Доступно обновление" else "Обновление приложения")
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (updateBusy && updateInfo == null) {
+                        CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                    }
+                    updateInfo?.let { info ->
+                        Text(
+                            "Версия: ${info.title} (${info.tagName})",
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (info.notes.isNotBlank()) {
+                            Text(
+                                info.notes,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (downloadProgress > 0 && updateBusy) {
+                        LinearProgressIndicator(
+                            progress = downloadProgress / 100f,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text("$downloadProgress%")
+                    }
+                    if (updateStatus.isNotBlank()) {
+                        Text(
+                            updateStatus,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                if (updateInfo != null) {
+                    Button(
+                        enabled = !updateBusy,
+                        onClick = {
+                            if (downloadedFile != null) openDownloadedInstaller()
+                            else startDownload()
+                        },
+                    ) {
+                        Text(if (downloadedFile != null) "Установить" else "Скачать и установить")
+                    }
+                } else {
+                    TextButton(onClick = { updateDialogOpen = false }) { Text("Закрыть") }
+                }
+            },
+            dismissButton = {
+                if (updateInfo != null) {
+                    TextButton(
+                        enabled = !updateBusy,
+                        onClick = { updateDialogOpen = false },
+                    ) { Text("Позже") }
+                }
+            },
+        )
+    }
+}

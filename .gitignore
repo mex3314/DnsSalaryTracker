@@ -1,0 +1,31 @@
+# IDE / Gradle
+*.iml
+.gradle/
+.idea/
+.kotlin/
+**/build/
+.android-build/
+local.properties
+
+# Ключи и секреты — никогда не публиковать
+*.keystore
+*.jks
+keystore.properties
+
+# Локальные логи, скриншоты, выгрузки и БД
+*.log
+*.csv
+*.db
+*.db-*
+*.pb
+/*.png
+/*.jpg
+/*.jpeg
+/*.html
+/*.xml
+reference_images/
+verify_*/
+check_persist/
+ui_flow*/
+.DS_Store
+.tools/

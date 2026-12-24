@@ -1,0 +1,17 @@
+{
+  "apk": "C:\\Users\\mex33\\.cache\\lm-studio\\apps\\bionic\\projects\\d49037d8-47f4-5808-9028-c707de117f8f\\workspace\\DnsSalaryTracker\\verify_current-artifact\\app-debug.apk",
+  "source_apk": "C:\\Users\\mex33\\.cache\\lm-studio\\apps\\bionic\\projects\\d49037d8-47f4-5808-9028-c707de117f8f\\workspace\\DnsSalaryTracker\\.android-build\\run-pf8gzy7w\\app-debug.apk",
+  "sha256": "4ac2e20a3e3e3d5383274ef91dfb2a69807d7790d8aa6b44ece4bffdafb6ca81",
+  "package": "com.dns.salarytracker",
+  "serial": "emulator-5554",
+  "component": "com.dns.salarytracker/.MainActivity",
+  "launch_output": "Starting: Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] cmp=com.dns.salarytracker/.MainActivity }\nWarning: Activity not started, intent has been delivered to currently running top-most instance.\nStatus: ok\nLaunchState: UNKNOWN (0)\nActivity: com.dns.salarytracker/.MainActivity\nTotalTime: 0\nWaitTime: 7\nComplete\n",
+  "launchVerification": {
+    "status": "wait-confirmed"
+  },
+  "screenshot": "C:\\Users\\mex33\\.cache\\lm-studio\\apps\\bionic\\projects\\d49037d8-47f4-5808-9028-c707de117f8f\\workspace\\DnsSalaryTracker\\verify_current.png",
+  "ui_tree": "captured",
+  "capturePhase": "after-initial-launch-before-preview-or-native-fallback",
+  "rendering": "unverified",
+  "interaction": "unverified"
+}
