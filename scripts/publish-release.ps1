@@ -37,14 +37,18 @@ if ($LASTEXITCODE -ne 0) { throw "Сборка не удалась" }
 $apk = Join-Path $root "app\build\outputs\apk\release\app-release.apk"
 if (-not (Test-Path $apk)) { throw "APK не найден: $apk" }
 
-$owner = (gh api user --jq .login).Trim()
+$ghCmd = "gh"
+$localGh = Join-Path $root ".tools\gh\extractedin\gh.exe"
+if (-not (Get-Command gh -ErrorAction SilentlyContinue) -and (Test-Path $localGh)) { $ghCmd = $localGh }
+
+$owner = (& $ghCmd api user --jq .login).Trim()
 $repo = "DnsSalaryTracker"
 
 git add -A
 git commit -m "Release $tag"
 git push origin main
 
-gh release create $tag $apk --repo "$owner/$repo" --title "DNS Зарплата $newName" --notes $Notes
+& $ghCmd release create $tag $apk --repo "$owner/$repo" --title "DNS Зарплата $newName" --notes $Notes
 if ($LASTEXITCODE -ne 0) { throw "Не удалось создать GitHub Release" }
 
 Write-Host "Опубликован релиз $tag. Телефоны получат его при следующей проверке."
