@@ -38,7 +38,7 @@ $apk = Join-Path $root "app\build\outputs\apk\release\app-release.apk"
 if (-not (Test-Path $apk)) { throw "APK не найден: $apk" }
 
 $ghCmd = "gh"
-$localGh = Join-Path $root ".tools\gh\extractedin\gh.exe"
+$localGh = Join-Path $root ".tools\gh\extracted\bin\gh.exe"
 if (-not (Get-Command gh -ErrorAction SilentlyContinue) -and (Test-Path $localGh)) { $ghCmd = $localGh }
 
 $owner = (& $ghCmd api user --jq .login).Trim()
