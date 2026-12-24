@@ -288,7 +288,7 @@ private fun HomeDeltaCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "Бонусы: ${formatSignedMoney(change.bonusDelta ?: 0L)}",
+                    "Премия общая: ${formatSignedMoney(change.bonusDelta ?: 0L)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                 )

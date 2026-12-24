@@ -1,10 +1,10 @@
 package com.dns.salarytracker.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,10 +13,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -64,28 +69,43 @@ fun PayoutsScreen(selectedEmployeeId: Long?, requestedDate: String? = null) {
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
     val sorted = remember(snapshots) { snapshots.sortedBy { it.date } }
-    var selectedDate by remember(selectedEmployeeId) { mutableStateOf<String?>(null) }
+    val newestFirst = remember(sorted) { sorted.asReversed() }
+    var expandedDate by remember(selectedEmployeeId) { mutableStateOf<String?>(null) }
+    var pendingScrollDate by remember(selectedEmployeeId) { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
 
     LaunchedEffect(sorted, requestedDate, selectedEmployeeId) {
         if (sorted.isEmpty()) {
-            selectedDate = null
+            expandedDate = null
             return@LaunchedEffect
         }
         val fromRequest = requestedDate?.takeIf { req -> sorted.any { it.date == req } }
-        val currentValid = selectedDate?.takeIf { cur -> sorted.any { it.date == cur } }
-        selectedDate = fromRequest ?: currentValid ?: sorted.last().date
+        when {
+            fromRequest != null -> {
+                expandedDate = fromRequest
+                pendingScrollDate = fromRequest
+            }
+            expandedDate == null || sorted.none { it.date == expandedDate } -> {
+                expandedDate = sorted.last().date
+            }
+        }
+    }
+
+    LaunchedEffect(pendingScrollDate, newestFirst) {
+        val target = pendingScrollDate ?: return@LaunchedEffect
+        val index = newestFirst.indexOfFirst { it.date == target }
+        if (index >= 0) {
+            // 0 — заголовок, 1 — «за вчера», 2 — подпись истории, дни начинаются с индекса 3.
+            listState.animateScrollToItem(3 + index)
+        }
+        pendingScrollDate = null
     }
 
     val yesterdayChange = remember(sorted) { SalaryTimeline.yesterdayChange(sorted) }
-    val currentSnapshot = sorted.firstOrNull { it.date == selectedDate } ?: sorted.lastOrNull()
-    val selectedChange = remember(sorted, currentSnapshot?.date) {
-        currentSnapshot?.let { SalaryTimeline.changeForDate(sorted, it.date) }
-    }
-    val previousSnapshot = sorted.firstOrNull { it.date == selectedChange?.previousDate }
-    val storeName = stores.firstOrNull { it.id == currentSnapshot?.storeId }?.name
-    val employeeRole = EmployeeRole.subtitle(employees.firstOrNull { it.id == selectedEmployeeId }?.position)
+    val roleSubtitle = EmployeeRole.subtitle(employees.firstOrNull { it.id == selectedEmployeeId }?.position)
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 124.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -119,46 +139,51 @@ fun PayoutsScreen(selectedEmployeeId: Long?, requestedDate: String? = null) {
                     YesterdaySummaryCard(change = yesterdayChange)
                 }
 
-                currentSnapshot?.let { current ->
-                    item(key = "main_${current.date}") {
-                        MainSalaryCard(
-                            snapshot = current,
-                            change = selectedChange,
-                            storeName = storeName,
-                            roleSubtitle = employeeRole,
-                        )
-                    }
-
-                    item(key = "bonuses_${current.date}") {
-                        BonusesCard(snapshot = current, previous = previousSnapshot)
-                    }
-
-                    item(key = "stats_${current.date}") {
-                        StatisticsCard(snapshot = current)
-                    }
-
-                    item(key = "history_header") {
+                item(key = "history_header") {
+                    Column(
+                        modifier = Modifier.padding(top = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
                         Text(
-                            "История снимков",
+                            "Снимки по дням",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                        Text(
+                            "Нажмите на дату — откроются премии, статистика и сравнение с прошлым днем.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
 
-                    items(sorted.asReversed(), key = { "history_${it.date}" }) { snapshot ->
-                        val itemChange = remember(sorted, snapshot.date) {
-                            SalaryTimeline.changeForDate(sorted, snapshot.date)
-                        }
-                        val isSelected = snapshot.date == current.date
+                items(newestFirst, key = { "day_${it.date}" }) { snapshot ->
+                    val isExpanded = expandedDate == snapshot.date
+                    val itemChange = remember(sorted, snapshot.date) {
+                        SalaryTimeline.changeForDate(sorted, snapshot.date)
+                    }
+                    val previous = remember(sorted, itemChange?.previousDate) {
+                        sorted.firstOrNull { it.date == itemChange?.previousDate }
+                    }
+                    val storeName = stores.firstOrNull { it.id == snapshot.storeId }?.name
+                    val rotation by animateFloatAsState(if (isExpanded) 180f else 0f, label = "chevron")
+
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .softShadow(radius = 18.dp, elevation = 3.dp)
-                                .clickable { selectedDate = snapshot.date },
+                                .clickable {
+                                    if (isExpanded) {
+                                        expandedDate = null
+                                    } else {
+                                        expandedDate = snapshot.date
+                                        pendingScrollDate = snapshot.date
+                                    }
+                                },
                             shape = RoundedCornerShape(20.dp),
-                            border = if (isSelected) {
+                            border = if (isExpanded) {
                                 BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
                             } else null,
                             colors = CardDefaults.cardColors(
@@ -181,15 +206,12 @@ fun PayoutsScreen(selectedEmployeeId: Long?, requestedDate: String? = null) {
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Text(
-                                        periodCaption(itemChange),
+                                        shortCompareCaption(itemChange),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                Column(
-                                    horizontalAlignment = Alignment.End,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
+                                Column(horizontalAlignment = Alignment.End) {
                                     Text(
                                         formatMoney(snapshot.currentSalary),
                                         fontWeight = FontWeight.Bold,
@@ -204,7 +226,25 @@ fun PayoutsScreen(selectedEmployeeId: Long?, requestedDate: String? = null) {
                                         )
                                     }
                                 }
+                                Icon(
+                                    Icons.Outlined.KeyboardArrowDown,
+                                    contentDescription = if (isExpanded) "Свернуть" else "Открыть",
+                                    modifier = Modifier.padding(start = 6.dp).rotate(rotation),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
                             }
+                        }
+
+                        if (isExpanded) {
+                            MainSalaryCard(
+                                snapshot = snapshot,
+                                change = itemChange,
+                                previous = previous,
+                                storeName = storeName,
+                                roleSubtitle = roleSubtitle,
+                            )
+                            BonusesCard(snapshot = snapshot, previous = previous)
+                            StatisticsCard(snapshot = snapshot, previous = previous)
                         }
                     }
                 }
@@ -239,7 +279,7 @@ private fun YesterdaySummaryCard(change: SnapshotChange?) {
                     color = deltaColor(change.salaryDelta),
                 )
                 Text(
-                    "Изменение премий: ${formatSignedMoney(change.bonusDelta ?: 0L)}",
+                    "«Премия Общая» за день: ${formatSignedMoney(change.bonusDelta ?: 0L)}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -279,6 +319,7 @@ private fun YesterdaySummaryCard(change: SnapshotChange?) {
 private fun MainSalaryCard(
     snapshot: DailySnapshotEntity,
     change: SnapshotChange?,
+    previous: DailySnapshotEntity?,
     storeName: String?,
     roleSubtitle: String?,
 ) {
@@ -292,7 +333,7 @@ private fun MainSalaryCard(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                formatFullDate(snapshot.date),
+                "Значения за ${shortDate(snapshot.date)}",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -312,7 +353,6 @@ private fun MainSalaryCard(
                 )
             }
 
-            // Выделенная «Текущая ЗП» — главное число снимка.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -346,16 +386,16 @@ private fun MainSalaryCard(
             }
 
             Text(
-                periodCaption(change),
+                comparisonCaption(change),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            DetailRow("Оклад", formatMoney(snapshot.oklad))
-            DetailRow("Фикс премия за Уровень", formatMoney(snapshot.fixedBonus))
-            DetailRow("Премия Общая", formatMoney(snapshot.totalBonus))
-            DetailRow("Прогноз ЗП", formatMoney(snapshot.forecastSalary), highlight = true)
+            CompareMoneyRow("Оклад", snapshot.oklad, previous?.oklad)
+            CompareMoneyRow("Фикс премия за Уровень", snapshot.fixedBonus, previous?.fixedBonus)
+            CompareMoneyRow("Премия Общая", snapshot.totalBonus, previous?.totalBonus)
+            CompareMoneyRow("Прогноз ЗП", snapshot.forecastSalary, previous?.forecastSalary, highlight = true)
         }
     }
 }
@@ -372,7 +412,7 @@ private fun BonusesCard(snapshot: DailySnapshotEntity, previous: DailySnapshotEn
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                "Премии по категориям",
+                "Премии и прибавка по категориям",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -391,13 +431,6 @@ private fun BonusesCard(snapshot: DailySnapshotEntity, previous: DailySnapshotEn
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                if (previous != null) {
-                    Text(
-                        "Прибавка указана относительно снимка ${shortDate(previous.date)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
                 bonusEntries.forEach { entry ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -417,14 +450,13 @@ private fun BonusesCard(snapshot: DailySnapshotEntity, previous: DailySnapshotEn
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
-                            entry.delta?.let { delta ->
-                                if (delta != 0L) {
-                                    Text(
-                                        formatSignedMoney(delta),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = deltaColor(delta),
-                                    )
-                                }
+                            if (entry.delta != null) {
+                                Text(
+                                    formatSignedMoney(entry.delta),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = deltaColor(entry.delta),
+                                )
                             }
                         }
                     }
@@ -435,7 +467,7 @@ private fun BonusesCard(snapshot: DailySnapshotEntity, previous: DailySnapshotEn
 }
 
 @Composable
-private fun StatisticsCard(snapshot: DailySnapshotEntity) {
+private fun StatisticsCard(snapshot: DailySnapshotEntity, previous: DailySnapshotEntity?) {
     Card(
         modifier = Modifier.fillMaxWidth().softShadow(),
         shape = RoundedCornerShape(26.dp),
@@ -446,17 +478,23 @@ private fun StatisticsCard(snapshot: DailySnapshotEntity) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                "Статистика",
+                "Статистика и прибавка за день",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
             )
             Text(
-                "Количество и объём работ из блока «Статистика» — не деньги, в премии не складываются.",
+                "Количество и объём работ — не рубли. Под числом указана разница с прошлым днем.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            val stats = remember(snapshot.statsDetails) { StatsBreakdown.parse(snapshot.statsDetails) }
+            val stats = remember(snapshot.statsDetails, previous?.statsDetails, previous?.date) {
+                StatsBreakdown.compare(
+                    currentJson = snapshot.statsDetails,
+                    previousJson = previous?.statsDetails,
+                    hasPreviousSnapshot = previous != null,
+                )
+            }
             if (stats.isEmpty()) {
                 Text(
                     "Нажмите «Обновить зарплату» на главной — блок «Статистика» загрузится из таблицы.",
@@ -464,24 +502,34 @@ private fun StatisticsCard(snapshot: DailySnapshotEntity) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                stats.forEach { entry ->
+                stats.forEach { stat ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            entry.label,
+                            stat.label,
                             modifier = Modifier.weight(1f).padding(end = 12.dp),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
-                        Text(
-                            entry.value.replace('.', ','),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                stat.value,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            if (stat.deltaText != null && stat.deltaSign != null) {
+                                Text(
+                                    stat.deltaText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = deltaColor(stat.deltaSign.toLong()),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -490,10 +538,11 @@ private fun StatisticsCard(snapshot: DailySnapshotEntity) {
 }
 
 @Composable
-private fun DetailRow(label: String, value: String, highlight: Boolean = false) {
+private fun CompareMoneyRow(label: String, current: Long, previous: Long?, highlight: Boolean = false) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             label,
@@ -501,12 +550,22 @@ private fun DetailRow(label: String, value: String, highlight: Boolean = false) 
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (highlight) FontWeight.Bold else FontWeight.SemiBold,
-            color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-        )
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                formatMoney(current),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (highlight) FontWeight.Bold else FontWeight.SemiBold,
+                color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            )
+            if (previous != null) {
+                val delta = current - previous
+                Text(
+                    formatSignedMoney(delta),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = deltaColor(delta),
+                )
+            }
+        }
     }
 }
 
@@ -531,6 +590,18 @@ private fun deltaColor(value: Long): Color = when {
     value > 0L -> Color(0xFF16A34A)
     value < 0L -> Color(0xFFDC2626)
     else -> MaterialTheme.colorScheme.onSurfaceVariant
+}
+
+private fun shortCompareCaption(change: SnapshotChange?): String = when {
+    change?.previousDate == null -> "Первый сохранённый снимок"
+    change.isExactPreviousDay -> "К прошлому дню (${shortDate(change.previousDate)})"
+    else -> "К снимку ${shortDate(change.previousDate)}"
+}
+
+private fun comparisonCaption(change: SnapshotChange?): String = when {
+    change?.previousDate == null -> "Сравнения нет: это первый снимок. Прибавка появится на следующий день."
+    change.isExactPreviousDay -> "Сравнение с прошлым днем — снимком от ${shortDate(change.previousDate)}."
+    else -> "Снимка за прошлый день нет — сравнение со снимком от ${shortDate(change.previousDate)} (период больше 1 дня)."
 }
 
 private fun periodCaption(change: SnapshotChange?): String = when {
