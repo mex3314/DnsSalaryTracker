@@ -283,23 +283,21 @@ private fun CalendarDay(
 ) {
     val accent = LocalAccentColor.current
     val isWork = shift?.isWorkDay == true
-    val isDark = MaterialTheme.colorScheme.surface.red < 0.5f
     val markerColor = shiftColorFor(shift?.shiftType)
     val backgroundColor = when {
-        isWork -> shiftFillFor(shift?.shiftType, isDark)
+        isWork -> shiftFillFor(shift?.shiftType)
         selected -> MaterialTheme.colorScheme.primaryContainer
         else -> Color.Transparent
     }
     val contentColor = when {
-        isWork && !isDark -> Color(0xFF1E293B)
-        isWork -> Color(0xFFF8FAFC)
+        isWork -> Color(0xFF1E293B)
         selected -> MaterialTheme.colorScheme.onPrimaryContainer
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val borderColor = when {
         selected && isWork -> markerColor
         today && !selected -> accent
-        isWork && !isDark -> markerColor.copy(alpha = 0.35f)
+        isWork -> markerColor.copy(alpha = 0.45f)
         else -> Color.Transparent
     }
     val shape = RoundedCornerShape(13.dp)
@@ -436,20 +434,20 @@ private fun LegendDot(text: String, color: Color) {
     }
 }
 
-/** Мягкий акцент для точек, легенды и контура выбранной даты. */
+/** Акцент для точек, легенды и контура выбранной даты (виден и на белом, и на пастели). */
 private fun shiftColorFor(type: String?): Color = when (type) {
-    "I" -> Color(0xFF60A5FA)      // мягкий синий
-    "II" -> Color(0xFFFACC15)     // пастельный жёлтый
-    "ПС" -> Color(0xFFF87171)     // пастельный красный
+    "I" -> Color(0xFF3B82F6)
+    "II" -> Color(0xFFEAB308)
+    "ПС" -> Color(0xFFEF4444)
     else -> Color(0xFF94A3B8)
 }
 
-/** Пастельная заливка дня смены (отдельно для светлой и тёмной темы). */
-private fun shiftFillFor(type: String?, isDark: Boolean): Color = when (type) {
-    "I" -> if (isDark) Color(0xFF1E3A5F) else Color(0xFFDBEAFE)
-    "II" -> if (isDark) Color(0xFF4D4218) else Color(0xFFFEF08A)
-    "ПС" -> if (isDark) Color(0xFF59262C) else Color(0xFFFEE2E2)
-    else -> if (isDark) Color(0xFF334155) else Color(0xFFF1F5F9)
+/** Одинаково чистые пастельные заливки в светлой и тёмной теме. */
+private fun shiftFillFor(type: String?): Color = when (type) {
+    "I" -> Color(0xFFDBEAFE)   // пастельный синий
+    "II" -> Color(0xFFFEF08A)  // пастельный жёлтый
+    "ПС" -> Color(0xFFFEE2E2)  // пастельный красный
+    else -> Color(0xFFF1F5F9)
 }
 
 private fun formatMonth(month: YearMonth): String =
