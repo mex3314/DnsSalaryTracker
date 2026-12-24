@@ -51,7 +51,7 @@ class SheetsRepository(
         val gid = SheetsUrls.extractGid(scheduleUrl)
         if (gid != null) {
             val csv = fetcher.fetchCsv(SheetsUrls.gvizGidUrl(id, gid))
-                ?: throw IllegalStateException("Не удалось скачать лист графика — проверьте интернет")
+                ?: throw IllegalStateException(fetcher.lastErrorMessage ?: "Не удалось скачать лист графика")
             val discovered = fetcher.fetchSheetNames(id)
             val sheetName = findSheetNameForGid(id, csv, discovered)
             val imported = importSchedule(CsvParser.parse(csv), null, sheetName)

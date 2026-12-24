@@ -1,5 +1,6 @@
 package com.dns.salarytracker.data.repository
 
+import android.util.Log
 import com.dns.salarytracker.data.remote.SheetsUrls
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -9,7 +10,13 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /** Загрузка листов через gviz/tq, параллельно — до 4 потоков (limitedParallelism). */
-class SheetsFetcher(private val client: OkHttpClient = OkHttpClient()) {
+class SheetsFetcher(baseClient: OkHttpClient = OkHttpClient()) {
+    private val client: OkHttpClient = baseClient.newBuilder()
+        .dns(com.dns.salarytracker.data.remote.FallbackDns())
+        .build()
+
+    var lastErrorMessage: String? = null
+        private set
 
     suspend fun fetchSheets(
         spreadsheetId: String,
@@ -36,11 +43,21 @@ class SheetsFetcher(private val client: OkHttpClient = OkHttpClient()) {
     fun fetchFirstSheet(spreadsheetId: String): String? =
         fetchCsv("https://docs.google.com/spreadsheets/d/$spreadsheetId/gviz/tq?tqx=out:csv")
 
-    fun fetchCsv(url: String): String? = runCatching {
-        val request = Request.Builder().url(url)
-            .header("User-Agent", "DNS Salary Tracker").build()
-        client.newCall(request).execute().use { response ->
-            if (response.isSuccessful) response.body?.string() else null
-        }
-    }.getOrNull()
+    fun fetchCsv(url: String): String? {
+        lastErrorMessage = null
+        return runCatching {
+            val request = Request.Builder().url(url)
+                .header("User-Agent", "DNS Salary Tracker").build()
+            client.newCall(request).execute().use { response ->
+                if (response.isSuccessful) response.body?.string() else {
+                    lastErrorMessage = "HTTP ${response.code}"
+                    Log.w("SheetsFetcher", "HTTP ${response.code} for $url")
+                    null
+                }
+            }
+        }.onFailure { error ->
+            lastErrorMessage = "${error.javaClass.simpleName}: ${error.message}"
+            Log.w("SheetsFetcher", "Fetch failed: $lastErrorMessage for $url")
+        }.getOrNull()
+    }
 }
