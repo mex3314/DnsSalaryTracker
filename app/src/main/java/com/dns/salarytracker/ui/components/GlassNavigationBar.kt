@@ -162,8 +162,8 @@ private fun LiquidNavContent(
                     offsetAnimatable.animateTo(
                         targetValue = target,
                         animationSpec = spring(
-                            dampingRatio = 0.62f,
-                            stiffness = 380f,
+                            dampingRatio = 0.80f,
+                            stiffness = 290f,
                             visibilityThreshold = 0.5f,
                         ),
                     )
@@ -175,20 +175,20 @@ private fun LiquidNavContent(
 
         val scaleX by animateFloatAsState(
             targetValue = when {
-                pressedId != null -> 1.14f
-                isMoving -> 1.1f
+                pressedId != null -> 1.10f
+                isMoving -> 1.07f
                 else -> 1f
             },
-            animationSpec = spring(dampingRatio = 0.56f, stiffness = 360f),
+            animationSpec = spring(dampingRatio = 0.74f, stiffness = 260f),
             label = "liquidDropScaleX",
         )
         val scaleY by animateFloatAsState(
             targetValue = when {
-                pressedId != null -> 0.86f
-                isMoving -> 0.9f
+                pressedId != null -> 0.91f
+                isMoving -> 0.94f
                 else -> 1f
             },
-            animationSpec = spring(dampingRatio = 0.56f, stiffness = 360f),
+            animationSpec = spring(dampingRatio = 0.74f, stiffness = 260f),
             label = "liquidDropScaleY",
         )
 
@@ -238,13 +238,18 @@ private fun RowScope.LiquidNavItemView(
     val interactionSource = remember { MutableInteractionSource() }
     val iconTint by animateColorAsState(
         targetValue = if (isSelected) Color.White else scheme.onSurfaceVariant,
-        animationSpec = tween(220),
+        animationSpec = tween(380),
         label = "liquidNavIconTint",
     )
     val labelColor by animateColorAsState(
         targetValue = if (isSelected) Color.White else scheme.onSurfaceVariant,
-        animationSpec = tween(220),
+        animationSpec = tween(380),
         label = "liquidNavLabelColor",
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = if (isSelected) 1.06f else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 280f),
+        label = "liquidNavIconScale",
     )
 
     Column(
@@ -276,13 +281,18 @@ private fun RowScope.LiquidNavItemView(
             painter = painterResource(item.iconRes),
             contentDescription = null,
             colorFilter = ColorFilter.tint(iconTint, BlendMode.SrcIn),
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier
+                .size(24.dp)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                },
         )
         Text(
             text = item.label,
             fontSize = 11.sp,
             lineHeight = 13.sp,
-            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+            fontWeight = FontWeight.Medium,
             color = labelColor,
             maxLines = 1,
             softWrap = false,

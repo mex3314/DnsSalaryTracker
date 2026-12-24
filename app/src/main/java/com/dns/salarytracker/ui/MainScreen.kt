@@ -1,7 +1,15 @@
 package com.dns.salarytracker.ui
 
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -196,32 +204,59 @@ fun MainScreen() {
             Scaffold(
                 containerColor = Color.Transparent,
                 topBar = {
-                    if (currentDestination != DnsDestination.Settings) {
-                        TopPill(
-                            hasNewChanges = false,
-                            onNotificationsClick = { },
-                            onSelectEmployeeClick = { showPicker = true },
-                            updateAvailable = updateInfo != null,
-                            onUpdateClick = {
-                                if (updateInfo != null && !updateBusy) updateDialogOpen = true
-                                else checkForUpdates()
-                            },
-                        )
-                    } else {
-                        // На «Настройках» только свой заголовок — без плашки «DNS | Зарплата».
-                        Spacer(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .statusBarsPadding(),
-                        )
+                    AnimatedContent(
+                        targetState = currentDestination == DnsDestination.Settings,
+                        transitionSpec = {
+                            fadeIn(animationSpec = tween(360, easing = FastOutSlowInEasing)) togetherWith
+                                fadeOut(animationSpec = tween(260, easing = LinearOutSlowInEasing)) using
+                                SizeTransform(clip = false)
+                        },
+                        label = "topBarTransition",
+                    ) { isSettings ->
+                        if (!isSettings) {
+                            TopPill(
+                                hasNewChanges = false,
+                                onNotificationsClick = { },
+                                onSelectEmployeeClick = { showPicker = true },
+                                updateAvailable = updateInfo != null,
+                                onUpdateClick = {
+                                    if (updateInfo != null && !updateBusy) updateDialogOpen = true
+                                    else checkForUpdates()
+                                },
+                            )
+                        } else {
+                            // На «Настройках» только свой заголовок — без плашки «DNS | Зарплата».
+                            Spacer(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .statusBarsPadding(),
+                            )
+                        }
                     }
                 },
             ) { padding ->
                 Box(modifier = Modifier.padding(padding)) {
-                    Crossfade(
+                    AnimatedContent(
                         targetState = currentDestination,
-                        animationSpec = tween(180),
-                        label = "tabCrossfade",
+                        transitionSpec = {
+                            val fromIndex = DnsDestinations.indexOfFirst { it.route == initialState.route }
+                            val toIndex = DnsDestinations.indexOfFirst { it.route == targetState.route }
+                            val forward = toIndex >= fromIndex
+                            val enter = fadeIn(
+                                animationSpec = tween(420, easing = FastOutSlowInEasing),
+                            ) + slideInHorizontally(
+                                animationSpec = tween(440, easing = FastOutSlowInEasing),
+                                initialOffsetX = { width -> if (forward) width / 9 else -width / 9 },
+                            )
+                            val exit = fadeOut(
+                                animationSpec = tween(300, easing = LinearOutSlowInEasing),
+                            ) + slideOutHorizontally(
+                                animationSpec = tween(400, easing = FastOutSlowInEasing),
+                                targetOffsetX = { width -> if (forward) -width / 12 else width / 12 },
+                            )
+                            (enter togetherWith exit).using(SizeTransform(clip = false))
+                        },
+                        label = "tabTransition",
                     ) { destination ->
                         when (destination) {
                             DnsDestination.Home -> HomeScreen(

@@ -88,9 +88,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add app/build.gradle.kts
-          git commit -m "Release v${CODE} (GitHub Actions)"
-          git pull --rebase origin main
+          git commit -m "Release v${CODE} (GitHub Actions)" -- app/build.gradle.kts
+          git pull --rebase --autostash origin main
           git tag "v${CODE}"
           git push origin main
           git push origin "v${CODE}"
