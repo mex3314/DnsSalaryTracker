@@ -12,8 +12,8 @@ android {
         minSdk = 26
         targetSdk = 35
     buildToolsVersion = "35.0.0"
-        versionCode = 18
-        versionName = "1.17"
+        versionCode = 19
+        versionName = "1.18"
         buildConfigField("String", "GITHUB_OWNER", "\"mex3314\"")
         buildConfigField("String", "GITHUB_REPO", "\"DnsSalaryTracker\"")
     }
