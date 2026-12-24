@@ -29,3 +29,6 @@ check_persist/
 ui_flow*/
 .DS_Store
 .tools/
+
+/*.apk
+/verify_*.json
