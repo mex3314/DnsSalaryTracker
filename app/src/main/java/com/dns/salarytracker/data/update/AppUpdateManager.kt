@@ -32,6 +32,7 @@ data class AppUpdateInfo(
 data class AppUpdateCheck(
     val update: AppUpdateInfo?,
     val message: String,
+    val retryable: Boolean = false,
 )
 
 /** Проверка релизов, скачивание APK и запуск системного установщика. */
@@ -55,7 +56,7 @@ class AppUpdateManager(private val context: Context) {
 
     suspend fun checkForUpdate(): AppUpdateCheck = withContext(Dispatchers.IO) {
         if (!isNetworkAvailable()) {
-            return@withContext AppUpdateCheck(null, "Нет интернета. Показаны локальные данные.")
+            return@withContext AppUpdateCheck(null, "Нет интернета. Показаны локальные данные.", retryable = true)
         }
         runCatching {
             val repo = "${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}"
@@ -70,7 +71,9 @@ class AppUpdateManager(private val context: Context) {
                 }
                 if (!response.isSuccessful) {
                     return@withContext AppUpdateCheck(
-                        null, "GitHub вернул ошибку ${response.code}. Попробуйте позже.",
+                        null,
+                        "GitHub вернул ошибку ${response.code}. Попробуйте позже.",
+                        retryable = response.code >= 500,
                     )
                 }
                 val json = JSONObject(response.body?.string().orEmpty())
@@ -118,7 +121,11 @@ class AppUpdateManager(private val context: Context) {
                 }
             }
         }.getOrElse { error ->
-            AppUpdateCheck(null, "Не удалось проверить обновление: ${error.message ?: "ошибка сети"}")
+            AppUpdateCheck(
+                null,
+                "Не удалось проверить обновление: ${error.message ?: "ошибка сети"}",
+                retryable = true,
+            )
         }
     }
 

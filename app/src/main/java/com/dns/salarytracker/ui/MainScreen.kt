@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dns.salarytracker.data.local.AppDatabase
 import com.dns.salarytracker.data.settings.AppSettingsStore
+import com.dns.salarytracker.data.update.AppUpdateCheck
 import com.dns.salarytracker.data.update.AppUpdateInfo
 import com.dns.salarytracker.data.update.AppUpdateManager
 import com.dns.salarytracker.ui.components.AnimatedBackground
@@ -137,10 +138,10 @@ fun MainScreen() {
         }
     }
 
-    fun checkForUpdates(manual: Boolean) {
-        if (updateBusy) return
-        scope.launch {
-            updateBusy = true
+    suspend fun performUpdateCheck(manual: Boolean): AppUpdateCheck {
+        if (updateBusy) return AppUpdateCheck(null, "", retryable = true)
+        updateBusy = true
+        try {
             if (manual) {
                 updateDialogOpen = true
                 updateStatus = "Проверяю GitHub Releases…"
@@ -155,13 +156,27 @@ fun MainScreen() {
             } else if (manual) {
                 updateStatus = result.message
             }
+            return result
+        } finally {
             updateBusy = false
         }
     }
 
+    fun checkForUpdates(manual: Boolean) {
+        scope.launch { performUpdateCheck(manual) }
+    }
+
     LaunchedEffect(Unit) {
-        // При каждом новом входе проверяем релизы, но только при доступном интернете.
-        if (updateManager.isNetworkAvailable()) checkForUpdates(manual = false)
+        // Сеть эмулятора/телефона может подниматься несколько секунд после входа: повторяем проверку.
+        for (attempt in 0 until 4) {
+            if (!updateManager.isNetworkAvailable()) {
+                kotlinx.coroutines.delay(4000)
+                continue
+            }
+            val result = performUpdateCheck(manual = false)
+            if (result.update != null || !result.retryable) break
+            kotlinx.coroutines.delay(4000)
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -261,7 +276,7 @@ fun MainScreen() {
                     }
                     if (downloadProgress > 0 && updateBusy) {
                         LinearProgressIndicator(
-                            progress = downloadProgress / 100f,
+                            progress = { downloadProgress / 100f },
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Text("$downloadProgress%")

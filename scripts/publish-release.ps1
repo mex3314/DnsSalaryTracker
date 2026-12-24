@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Notes = "Обновление приложения DNS | Зарплата"
 )
 
@@ -40,7 +40,7 @@ if (-not (Test-Path $apk)) { throw "APK не найден: $apk" }
 $owner = (gh api user --jq .login).Trim()
 $repo = "DnsSalaryTracker"
 
-git add app/build.gradle.kts
+git add -A
 git commit -m "Release $tag"
 git push origin main
 

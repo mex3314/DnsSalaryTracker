@@ -1,4 +1,4 @@
-plugins {
+﻿plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -12,14 +12,14 @@ android {
         minSdk = 26
         targetSdk = 35
     buildToolsVersion = "35.0.0"
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
         buildConfigField("String", "GITHUB_OWNER", "\"mex3314\"")
         buildConfigField("String", "GITHUB_REPO", "\"DnsSalaryTracker\"")
     }
     buildTypes {
         release {
-            // Тот же ключ, что у текущей debug-установки: обновление ставится поверх без удаления данных.
+            // РўРѕС‚ Р¶Рµ РєР»СЋС‡, С‡С‚Рѕ Сѓ С‚РµРєСѓС‰РµР№ debug-СѓСЃС‚Р°РЅРѕРІРєРё: РѕР±РЅРѕРІР»РµРЅРёРµ СЃС‚Р°РІРёС‚СЃСЏ РїРѕРІРµСЂС… Р±РµР· СѓРґР°Р»РµРЅРёСЏ РґР°РЅРЅС‹С….
             signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -58,3 +58,4 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }
+
