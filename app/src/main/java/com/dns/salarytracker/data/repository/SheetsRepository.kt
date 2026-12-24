@@ -44,6 +44,10 @@ class SheetsRepository(
         )
     }
 
+    /** Ручное обновление только графика по сохранённой ссылке. */
+    suspend fun syncScheduleOnly(scheduleUrl: String): Int =
+        withContext(Dispatchers.IO) { syncSchedule(scheduleUrl, null) }
+
     /** Ручное обновление только зарплаты для кнопки на главной. */
     suspend fun syncSalaryOnly(salaryUrl: String, salaryEmployeeId: Long? = null): Int =
         withContext(Dispatchers.IO) {
