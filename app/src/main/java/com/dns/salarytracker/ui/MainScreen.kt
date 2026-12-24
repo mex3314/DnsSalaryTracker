@@ -5,11 +5,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -194,16 +196,25 @@ fun MainScreen() {
             Scaffold(
                 containerColor = Color.Transparent,
                 topBar = {
-                    TopPill(
-                        hasNewChanges = false,
-                        onNotificationsClick = { },
-                        onSelectEmployeeClick = { showPicker = true },
-                        updateAvailable = updateInfo != null,
-                        onUpdateClick = {
-                            if (updateInfo != null && !updateBusy) updateDialogOpen = true
-                            else checkForUpdates()
-                        },
-                    )
+                    if (currentDestination != DnsDestination.Settings) {
+                        TopPill(
+                            hasNewChanges = false,
+                            onNotificationsClick = { },
+                            onSelectEmployeeClick = { showPicker = true },
+                            updateAvailable = updateInfo != null,
+                            onUpdateClick = {
+                                if (updateInfo != null && !updateBusy) updateDialogOpen = true
+                                else checkForUpdates()
+                            },
+                        )
+                    } else {
+                        // На «Настройках» только свой заголовок — без плашки «DNS | Зарплата».
+                        Spacer(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .statusBarsPadding(),
+                        )
+                    }
                 },
             ) { padding ->
                 Box(modifier = Modifier.padding(padding)) {

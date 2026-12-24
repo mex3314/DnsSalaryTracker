@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -70,17 +73,17 @@ fun AppearanceSection(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Тема", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-            AnimatedThemeSelector(themeMode, onThemeSelected)
-            Text("Акцент", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-            Text(
-                "Кнопки, полоса прогресса, аватар",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            SettingsSectionHeader(
+                icon = Icons.Outlined.Palette,
+                title = "Оформление и тема",
+                subtitle = "Светлая, тёмная тема и акцентный цвет",
             )
+            Text("Тема", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+            AnimatedThemeSelector(themeMode, onThemeSelected)
+            Text("Акцент", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
 
             val cells: List<Any> = AccentOptions + CUSTOM_COLOR_CELL
             cells.chunked(5).forEach { rowCells ->
@@ -111,6 +114,13 @@ fun AppearanceSection(
                 },
                 modifier = Modifier.align(Alignment.Start),
             ) {
+                Icon(
+                    Icons.Outlined.RestartAlt,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(6.dp))
                 Text("Сбросить оформление", color = MaterialTheme.colorScheme.primary)
             }
         }

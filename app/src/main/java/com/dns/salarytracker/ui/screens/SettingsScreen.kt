@@ -3,18 +3,32 @@ package com.dns.salarytracker.ui.screens
 import android.Manifest
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,16 +40,24 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dns.salarytracker.R
 import com.dns.salarytracker.data.repository.SheetsRepository
 import com.dns.salarytracker.data.settings.AppSettingsStore
 import com.dns.salarytracker.data.worker.DailySyncWorker
+import com.dns.salarytracker.ui.components.softShadow
 import com.dns.salarytracker.ui.theme.ThemeMode
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsScreen() {
@@ -66,22 +88,43 @@ fun SettingsScreen() {
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, top = 4.dp, end = 20.dp, bottom = 120.dp),
+            .padding(start = 20.dp, top = 6.dp, end = 20.dp, bottom = 124.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(
-            text = "Настройки",
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            text = "Google Таблицы",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary,
-        )
+        // Только заголовок «Настройки» — общей плашки «DNS | Зарплата» здесь больше нет.
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "Настройки",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = "Таблицы, оформление, обновления и уведомления",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth().softShadow(),
+            shape = RoundedCornerShape(26.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SettingsSectionHeader(
+                    icon = Icons.Outlined.TableChart,
+                    title = "Google Таблицы",
+                    subtitle = "Ссылки на источники зарплаты и графика",
+                )
+            }
+        }
+
         UrlCard(
-            label = "Ссылка на Google-таблицу с зарплатой",
+            label = "Таблица с зарплатой",
             value = salaryUrl ?: "",
             onValueChange = { salaryUrl = it },
             onSave = {
@@ -92,7 +135,7 @@ fun SettingsScreen() {
             },
         )
         UrlCard(
-            label = "Ссылка на Google-таблицу с графиком",
+            label = "Таблица с графиком",
             value = scheduleUrl ?: "",
             onValueChange = { scheduleUrl = it },
             onSave = {
@@ -103,7 +146,20 @@ fun SettingsScreen() {
             },
         )
         if (status.isNotBlank()) {
-            Text(status, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                ),
+            ) {
+                Text(
+                    status,
+                    modifier = Modifier.padding(14.dp),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         }
 
         settings?.let { current ->
@@ -164,7 +220,65 @@ fun SettingsScreen() {
                 },
             )
         }
+
+        DeveloperSection()
         VersionSection()
+    }
+}
+
+@Composable
+private fun DeveloperSection() {
+    val context = LocalContext.current
+    val telegramUrl = "https://t.me/max_sherbina"
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .softShadow()
+            .clip(RoundedCornerShape(26.dp))
+            .clickable {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(telegramUrl))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(intent) }.onFailure {
+                    Toast.makeText(context, "Не удалось открыть Telegram", Toast.LENGTH_SHORT).show()
+                }
+            },
+        shape = RoundedCornerShape(26.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.telegram_icon),
+                contentDescription = "Telegram",
+                modifier = Modifier.size(44.dp).clip(CircleShape),
+                contentScale = ContentScale.Crop,
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = "Разработчик: Максим Щербина",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "Написать в Telegram · @max_sherbina",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Icon(
+                imageVector = Icons.Outlined.ChevronRight,
+                contentDescription = "Открыть Telegram",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -176,29 +290,13 @@ private fun VersionSection() {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull() ?: "—"
     }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = "DNS | Зарплата · $versionName",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Surface(
-            shape = RoundedCornerShape(percent = 50),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        ) {
-            Text(
-                text = "Бета",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            )
-        }
-    }
+    Text(
+        text = "DNS | Зарплата · $versionName",
+        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
 }
 
 private fun saveAndSync(
@@ -216,9 +314,11 @@ private fun saveAndSync(
         store.saveScheduleBinding(scheduleUrl, scheduleEmployeeId)
         onStatus("Синхронизация…")
         runCatching {
-            SheetsRepository(appContext).syncAll(
-                salaryUrl, scheduleUrl, salaryEmployeeId, scheduleEmployeeId,
-            )
+            withContext(NonCancellable + Dispatchers.IO) {
+                SheetsRepository(appContext).syncAll(
+                    salaryUrl, scheduleUrl, salaryEmployeeId, scheduleEmployeeId,
+                )
+            }
         }.onSuccess {
             onStatus("Снимок сохранён: зарплата ${it.salarySnapshots}, график ${it.scheduleShifts}.")
         }.onFailure {
