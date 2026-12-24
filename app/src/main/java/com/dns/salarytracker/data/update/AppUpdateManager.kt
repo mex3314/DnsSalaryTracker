@@ -38,6 +38,7 @@ data class AppUpdateCheck(
 /** Проверка релизов, скачивание APK и запуск системного установщика. */
 class AppUpdateManager(private val context: Context) {
     private val client = OkHttpClient.Builder()
+        .dns(com.dns.salarytracker.data.remote.FallbackDns())
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
