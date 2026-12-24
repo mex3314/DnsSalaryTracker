@@ -70,6 +70,9 @@ class AppUpdateManager(private val context: Context) {
                 if (response.code == 404) {
                     return@withContext AppUpdateCheck(null, "Релизы пока не опубликованы.")
                 }
+                if (response.code == 403 || response.code == 429) {
+                    return@withContext checkLatestViaHtml(repo)
+                }
                 if (!response.isSuccessful) {
                     return@withContext AppUpdateCheck(
                         null,
@@ -205,6 +208,55 @@ class AppUpdateManager(private val context: Context) {
         context.startActivity(intent)
     }
 
+    /** Запасной путь при исчерпании лимита анонимного API GitHub: редирект /releases/latest без лимита. */
+    private suspend fun checkLatestViaHtml(repo: String): AppUpdateCheck =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val request = Request.Builder()
+                    .url("https://github.com/$repo/releases/latest")
+                    .header("User-Agent", "DnsSalaryTracker-Android")
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        return@withContext AppUpdateCheck(
+                            null,
+                            "GitHub недоступен (код ${response.code}). Попробуйте позже.",
+                            retryable = true,
+                        )
+                    }
+                    val tag = extractReleaseTagFromUrl(response.request.url.toString())
+                        ?: return@withContext AppUpdateCheck(null, "Релизы пока не опубликованы.")
+                    val remoteVersion = parseVersionCode(tag)
+                        ?: return@withContext AppUpdateCheck(null, "Неизвестный формат версии релиза: $tag")
+                    val currentVersion = currentVersionCode().toInt()
+                    if (remoteVersion <= currentVersion) {
+                        return@withContext AppUpdateCheck(
+                            null,
+                            "Установлена последняя версия (код $currentVersion).",
+                        )
+                    }
+                    val apkUrl = "https://github.com/$repo/releases/download/$tag/app-release.apk"
+                    AppUpdateCheck(
+                        AppUpdateInfo(
+                            versionCode = remoteVersion,
+                            tagName = tag,
+                            title = "DNS Зарплата $tag",
+                            notes = "Прямая проверка через страницу GitHub Releases.",
+                            apkUrl = apkUrl,
+                            sha256 = null,
+                        ),
+                        "",
+                    )
+                }
+            }.getOrElse { error ->
+                AppUpdateCheck(
+                    null,
+                    "Не удалось проверить обновление: ${error.message ?: "ошибка сети"}",
+                    retryable = true,
+                )
+            }
+        }
+
     private fun parseVersionCode(tag: String): Int? = parseReleaseVersionCode(tag)
 
     private fun sha256(file: File): String {
@@ -223,3 +275,11 @@ class AppUpdateManager(private val context: Context) {
 
 internal fun parseReleaseVersionCode(tag: String): Int? =
     tag.trim().removePrefix("v").removePrefix("V").toIntOrNull()
+
+internal fun extractReleaseTagFromUrl(url: String): String? {
+    val marker = "/releases/tag/"
+    val index = url.indexOf(marker)
+    if (index < 0) return null
+    val rawTag = url.substring(index + marker.length).substringBefore("?").substringBefore("#").trim()
+    return rawTag.takeIf { it.isNotBlank() && !it.contains('/') }
+}

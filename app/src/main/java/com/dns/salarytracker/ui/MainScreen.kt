@@ -139,44 +139,52 @@ fun MainScreen() {
         }
     }
 
-    suspend fun performUpdateCheck(manual: Boolean): AppUpdateCheck {
-        if (updateBusy) return AppUpdateCheck(null, "", retryable = true)
+    suspend fun performManualUpdateCheck(): AppUpdateCheck {
+        if (updateBusy) {
+            updateDialogOpen = true
+            return AppUpdateCheck(updateInfo, updateStatus, retryable = true)
+        }
         updateBusy = true
-        try {
-            if (manual) {
-                updateDialogOpen = true
-                updateStatus = "Проверяю GitHub Releases…"
-            }
+        updateDialogOpen = true
+        updateStatus = "Проверяю GitHub Releases…"
+        return try {
             val result = updateManager.checkForUpdate()
             updateInfo = result.update
             downloadProgress = 0
             if (result.update != null) {
                 downloadedFile = null
                 updateStatus = ""
-                updateDialogOpen = true
-            } else if (manual) {
+            } else {
                 updateStatus = result.message
             }
-            return result
+            result
         } finally {
             updateBusy = false
         }
     }
 
-    fun checkForUpdates(manual: Boolean) {
-        scope.launch { performUpdateCheck(manual) }
+    fun checkForUpdates() {
+        scope.launch { performManualUpdateCheck() }
     }
 
     LaunchedEffect(Unit) {
-        // Сеть эмулятора/телефона может подниматься несколько секунд после входа: повторяем проверку.
-        for (attempt in 0 until 4) {
+        // Фоновая проверка не занимает updateBusy, поэтому ручная кнопка всегда отвечает сразу.
+        for (attempt in 0 until 3) {
             if (!updateManager.isNetworkAvailable()) {
-                kotlinx.coroutines.delay(4000)
+                kotlinx.coroutines.delay(3000)
                 continue
             }
-            val result = performUpdateCheck(manual = false)
-            if (result.update != null || !result.retryable) break
-            kotlinx.coroutines.delay(4000)
+            val result = updateManager.checkForUpdate()
+            if (result.update != null) {
+                updateInfo = result.update
+                downloadProgress = 0
+                downloadedFile = null
+                updateStatus = ""
+                updateDialogOpen = true
+                break
+            }
+            if (!result.retryable) break
+            kotlinx.coroutines.delay(3000)
         }
     }
 
@@ -193,7 +201,7 @@ fun MainScreen() {
                         updateAvailable = updateInfo != null,
                         onUpdateClick = {
                             if (updateInfo != null && !updateBusy) updateDialogOpen = true
-                            else checkForUpdates(manual = true)
+                            else checkForUpdates()
                         },
                     )
                 },

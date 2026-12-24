@@ -6,13 +6,18 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.net.InetAddress
 import java.net.UnknownHostException
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * Сначала обычный DNS системы. Если он не находит хост — безопасный DNS-over-HTTPS.
- * Помогает при сбоях DNS у оператора или в Wi-Fi сети.
+ * Сначала обычный DNS системы (не дольше 3 секунд). Если он не находит хост — DNS-over-HTTPS.
+ * Помогает при сбоях DNS у оператора или в Wi-Fi сети и не блокирует проверку обновлений.
  */
 internal class FallbackDns : Dns {
+    private val systemDnsExecutor = Executors.newCachedThreadPool { runnable ->
+        Thread(runnable, "fallback-system-dns").apply { isDaemon = true }
+    }
+
     private val dohClient = OkHttpClient.Builder()
         .dns(object : Dns {
             override fun lookup(hostname: String): List<InetAddress> = when (hostname) {
@@ -21,12 +26,15 @@ internal class FallbackDns : Dns {
                 else -> Dns.SYSTEM.lookup(hostname)
             }
         })
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .callTimeout(12, TimeUnit.SECONDS)
         .build()
 
     override fun lookup(hostname: String): List<InetAddress> {
-        runCatching { return Dns.SYSTEM.lookup(hostname) }
+        val viaSystem = runCatching { systemLookupWithTimeout(hostname) }.getOrDefault(emptyList())
+        if (viaSystem.isNotEmpty()) return viaSystem
+
         val viaCloudflare = runCatching {
             resolveJson("https://cloudflare-dns.com/dns-query?name=$hostname&type=A")
         }.getOrDefault(emptyList())
@@ -40,6 +48,16 @@ internal class FallbackDns : Dns {
         throw UnknownHostException("Не удалось определить адрес для $hostname")
     }
 
+    private fun systemLookupWithTimeout(hostname: String): List<InetAddress> {
+        val future = systemDnsExecutor.submit<List<InetAddress>> { Dns.SYSTEM.lookup(hostname) }
+        return try {
+            future.get(3, TimeUnit.SECONDS)
+        } catch (error: Exception) {
+            future.cancel(true)
+            throw UnknownHostException("Системный DNS не ответил вовремя для $hostname")
+        }
+    }
+
     private fun resolveJson(url: String): List<InetAddress> {
         val request = Request.Builder()
             .url(url)
@@ -48,15 +66,22 @@ internal class FallbackDns : Dns {
             .build()
         dohClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return emptyList()
-            val answers = JSONObject(response.body?.string().orEmpty()).optJSONArray("Answer")
-                ?: return emptyList()
+            return parseIpv4Answers(response.body?.string().orEmpty())
+        }
+    }
+
+    companion object {
+        /** Только A-записи (type=1): CNAME и прочие строки нельзя передавать в системный DNS. */
+        internal fun parseIpv4Answers(body: String): List<InetAddress> {
+            val answers = JSONObject(body).optJSONArray("Answer") ?: return emptyList()
+            val ipv4Regex = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
             val result = mutableListOf<InetAddress>()
             for (index in 0 until answers.length()) {
-                val data = answers.getJSONObject(index).optString("data")
-                runCatching {
-                    // IP-адрес уже получен от DoH — повторный поиск домена не нужен.
-                    InetAddress.getByName(data)
-                }.onSuccess { result.add(it) }
+                val item = answers.getJSONObject(index)
+                if (item.optInt("type") != 1) continue
+                val data = item.optString("data").trim()
+                if (!ipv4Regex.matches(data)) continue
+                runCatching { InetAddress.getByName(data) }.onSuccess { result.add(it) }
             }
             return result
         }
