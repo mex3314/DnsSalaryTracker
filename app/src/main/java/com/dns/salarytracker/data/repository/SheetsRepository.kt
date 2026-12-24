@@ -44,9 +44,22 @@ class SheetsRepository(
         )
     }
 
-    /** Ручное обновление только графика по сохранённой ссылке. */
-    suspend fun syncScheduleOnly(scheduleUrl: String): Int =
-        withContext(Dispatchers.IO) { syncSchedule(scheduleUrl, null) }
+    /** Ручное обновление только графика с явными ошибками скачивания и разбора. */
+    suspend fun syncScheduleOnly(scheduleUrl: String): Int = withContext(Dispatchers.IO) {
+        val id = SheetsUrls.extractId(scheduleUrl)
+            ?: throw IllegalArgumentException("В настройках некорректная ссылка на таблицу графика")
+        val gid = SheetsUrls.extractGid(scheduleUrl)
+        if (gid != null) {
+            val csv = fetcher.fetchCsv(SheetsUrls.gvizGidUrl(id, gid))
+                ?: throw IllegalStateException("Не удалось скачать лист графика — проверьте интернет")
+            val discovered = fetcher.fetchSheetNames(id)
+            val sheetName = findSheetNameForGid(id, csv, discovered)
+            val imported = importSchedule(CsvParser.parse(csv), null, sheetName)
+            if (imported == 0) throw IllegalStateException("В листе не найдено распознаваемых смен")
+            return@withContext imported
+        }
+        syncSchedule(scheduleUrl, null)
+    }
 
     /** Ручное обновление только зарплаты для кнопки на главной. */
     suspend fun syncSalaryOnly(salaryUrl: String, salaryEmployeeId: Long? = null): Int =
