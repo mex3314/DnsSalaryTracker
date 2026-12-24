@@ -42,8 +42,10 @@ jobs:
       - name: Ensure Android SDK 35 is installed
         run: |
           chmod +x gradlew
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          SDKM=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort -r | head -n 1)
+          echo "Using sdkmanager: $SDKM"
+          yes | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Restore signing keystore from Secrets
         run: |
