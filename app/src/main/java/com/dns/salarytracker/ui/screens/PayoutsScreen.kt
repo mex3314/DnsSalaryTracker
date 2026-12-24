@@ -72,22 +72,17 @@ fun PayoutsScreen(selectedEmployeeId: Long?, requestedDate: String? = null) {
     val newestFirst = remember(sorted) { sorted.asReversed() }
     var expandedDate by remember(selectedEmployeeId) { mutableStateOf<String?>(null) }
     var pendingScrollDate by remember(selectedEmployeeId) { mutableStateOf<String?>(null) }
+    var lastHandledRequest by remember(selectedEmployeeId) { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
 
     LaunchedEffect(sorted, requestedDate, selectedEmployeeId) {
-        if (sorted.isEmpty()) {
-            expandedDate = null
-            return@LaunchedEffect
-        }
+        if (sorted.isEmpty()) return@LaunchedEffect
         val fromRequest = requestedDate?.takeIf { req -> sorted.any { it.date == req } }
-        when {
-            fromRequest != null -> {
-                expandedDate = fromRequest
-                pendingScrollDate = fromRequest
-            }
-            expandedDate == null || sorted.none { it.date == expandedDate } -> {
-                expandedDate = sorted.last().date
-            }
+        // Раскрываем день только по явному запросу (переход с диаграммы), а не при простом входе на вкладку.
+        if (fromRequest != null && lastHandledRequest != fromRequest) {
+            lastHandledRequest = fromRequest
+            expandedDate = fromRequest
+            pendingScrollDate = fromRequest
         }
     }
 
