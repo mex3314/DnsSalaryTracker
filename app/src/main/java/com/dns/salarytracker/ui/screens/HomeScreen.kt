@@ -89,7 +89,7 @@ fun HomeScreen(
     ) {
         if (selectedEmployee != null) {
             Card(
-                modifier = Modifier.softShadow(),
+                modifier = Modifier.fillMaxWidth().softShadow(),
                 shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             ) {
@@ -101,9 +101,15 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        "Сотрудник сохранён на главной",
+                        com.dns.salarytracker.data.model.EmployeeRole.subtitle(selectedEmployee.position)
+                            ?: "Сотрудник сохранён на главной",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Medium,
+                        color = if (selectedEmployee.position.isNotBlank()) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
                 }
             }
@@ -116,10 +122,14 @@ fun HomeScreen(
                         isRefreshing = true
                         refreshStatus = ""
                         runCatching {
-                            SheetsRepository(appContext).syncSalaryOnly(
-                                salaryUrl,
-                                settings?.salaryEmployeeId ?: selectedEmployee.id,
-                            )
+                            kotlinx.coroutines.withContext(
+                                kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.IO,
+                            ) {
+                                SheetsRepository(appContext).syncSalaryOnly(
+                                    salaryUrl,
+                                    settings?.salaryEmployeeId ?: selectedEmployee.id,
+                                )
+                            }
                         }.onSuccess { count ->
                             if (count > 0) {
                                 val yesterdayDate = LocalDate.now().minusDays(1)

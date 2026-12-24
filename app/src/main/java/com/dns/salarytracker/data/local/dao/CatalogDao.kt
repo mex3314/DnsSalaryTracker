@@ -28,6 +28,9 @@ interface CatalogDao {
     @Query("SELECT * FROM employees WHERE id = :id LIMIT 1")
     suspend fun getEmployeeById(id: Long): EmployeeEntity?
 
+    @Query("UPDATE employees SET position = :position WHERE id = :id")
+    suspend fun updateEmployeePosition(id: Long, position: String)
+
     @Query("SELECT * FROM employees WHERE key = :key LIMIT 1")
     suspend fun getEmployeeByKey(key: String): EmployeeEntity?
 

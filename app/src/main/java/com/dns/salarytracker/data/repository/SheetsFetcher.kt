@@ -30,11 +30,37 @@ class SheetsFetcher(baseClient: OkHttpClient = OkHttpClient()) {
         }.awaitAll().filterNotNull()
     }
 
+    /** Имена и gid магазинных листов из HTML редактора. */
+    fun fetchSheetGids(spreadsheetId: String): Map<String, String> {
+        val html = fetchCsv("https://docs.google.com/spreadsheets/d/$spreadsheetId/edit") ?: return emptyMap()
+        return com.dns.salarytracker.data.remote.SheetsUrls.parseSheetGidPairs(html)
+    }
+
+    /** CSV магазинных листов по gid (роли сохраняются); без gid — запасной gviz. */
+    suspend fun fetchStoreSalarySheets(
+        spreadsheetId: String,
+        sheetNames: List<String>,
+        gidByName: Map<String, String>,
+    ): List<Pair<String, String>> = coroutineScope {
+        val dispatcher = Dispatchers.IO.limitedParallelism(4)
+        sheetNames.map { name ->
+            async(dispatcher) {
+                val gid = gidByName[name]
+                val url = if (gid != null) {
+                    SheetsUrls.exportCsvGidUrl(spreadsheetId, gid)
+                } else {
+                    SheetsUrls.gvizCsvUrl(spreadsheetId, name)
+                }
+                fetchCsv(url)?.let { name to it }
+            }
+        }.awaitAll().filterNotNull()
+    }
+
     /** Реальные имена листов из HTML редактора (без API-ключа); пусто при ошибке сети. */
     fun fetchSheetNames(spreadsheetId: String): List<String> {
         val html = fetchCsv("https://docs.google.com/spreadsheets/d/$spreadsheetId/edit") ?: return emptyList()
         return Regex("""docs-sheet-tab-caption">([^<]*)<""").findAll(html)
-            .map { it.groupValues[1].trim() }
+            .map { it.groupValues[1].trim().replace("&quot;", "\"").replace("&amp;", "&") }
             .filter { it.isNotBlank() }
             .distinct()
             .toList()

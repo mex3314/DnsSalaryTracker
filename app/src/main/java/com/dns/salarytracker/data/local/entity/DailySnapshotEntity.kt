@@ -23,6 +23,8 @@ data class DailySnapshotEntity(
     val totalBonus: Long = 0,
     val currentSalary: Long = 0,
     val forecastSalary: Long = 0,
-    /** Детализация остальных бонусов (JSON: название колонки -> сумма), парсится в ШАГЕ 3. */
+    /** Только денежные премии «Премия за …» (JSON: название колонки -> сумма в ₽). */
     val bonusDetails: String? = null,
+    /** Неденежные показатели блока «Статистика» (JSON-массив [{label, value}]), без знака ₽. */
+    val statsDetails: String? = null,
 )

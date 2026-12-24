@@ -1,8 +1,10 @@
 package com.dns.salarytracker.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -33,8 +35,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dns.salarytracker.data.local.AppDatabase
 import com.dns.salarytracker.data.local.entity.DailySnapshotEntity
 import com.dns.salarytracker.data.model.BonusBreakdown
+import com.dns.salarytracker.data.model.EmployeeRole
 import com.dns.salarytracker.data.model.SnapshotChange
 import com.dns.salarytracker.data.model.SalaryTimeline
+import com.dns.salarytracker.data.model.StatsBreakdown
 import com.dns.salarytracker.ui.components.formatMoney
 import com.dns.salarytracker.ui.components.formatSignedMoney
 import com.dns.salarytracker.ui.components.softShadow
@@ -55,6 +59,8 @@ fun PayoutsScreen(selectedEmployeeId: Long?, requestedDate: String? = null) {
         else emptyFlow()
     }.collectAsStateWithLifecycle(initialValue = emptyList())
     val stores by db.catalogDao().observeStores()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val employees by db.catalogDao().observeEmployees()
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
     val sorted = remember(snapshots) { snapshots.sortedBy { it.date } }
@@ -77,6 +83,7 @@ fun PayoutsScreen(selectedEmployeeId: Long?, requestedDate: String? = null) {
     }
     val previousSnapshot = sorted.firstOrNull { it.date == selectedChange?.previousDate }
     val storeName = stores.firstOrNull { it.id == currentSnapshot?.storeId }?.name
+    val employeeRole = EmployeeRole.subtitle(employees.firstOrNull { it.id == selectedEmployeeId }?.position)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -92,7 +99,7 @@ fun PayoutsScreen(selectedEmployeeId: Long?, requestedDate: String? = null) {
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    if (sorted.isEmpty()) "Подробная информация о начислениях"
+                    if (sorted.isEmpty()) "Основные значения, премии и статистика"
                     else "Снимков сохранено: ${sorted.size}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -105,7 +112,7 @@ fun PayoutsScreen(selectedEmployeeId: Long?, requestedDate: String? = null) {
                 MessageCard("Сначала выберите сотрудника на главном экране.")
             }
             sorted.isEmpty() -> item(key = "empty_snapshots") {
-                MessageCard("Пока нет ежедневных снимков. Нажмите «Обновить зарплату» на главной, чтобы загрузить данные.")
+                MessageCard("Пока нет снимков. Нажмите «Обновить зарплату» на главной, чтобы загрузить данные из таблицы.")
             }
             else -> {
                 item(key = "yesterday_summary") {
@@ -113,13 +120,21 @@ fun PayoutsScreen(selectedEmployeeId: Long?, requestedDate: String? = null) {
                 }
 
                 currentSnapshot?.let { current ->
-                    item(key = "selected_${current.date}") {
-                        SnapshotDetailsCard(
+                    item(key = "main_${current.date}") {
+                        MainSalaryCard(
                             snapshot = current,
                             change = selectedChange,
-                            previous = previousSnapshot,
                             storeName = storeName,
+                            roleSubtitle = employeeRole,
                         )
+                    }
+
+                    item(key = "bonuses_${current.date}") {
+                        BonusesCard(snapshot = current, previous = previousSnapshot)
+                    }
+
+                    item(key = "stats_${current.date}") {
+                        StatisticsCard(snapshot = current)
                     }
 
                     item(key = "history_header") {
@@ -261,11 +276,11 @@ private fun YesterdaySummaryCard(change: SnapshotChange?) {
 }
 
 @Composable
-private fun SnapshotDetailsCard(
+private fun MainSalaryCard(
     snapshot: DailySnapshotEntity,
     change: SnapshotChange?,
-    previous: DailySnapshotEntity?,
     storeName: String?,
+    roleSubtitle: String?,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth().softShadow(),
@@ -284,25 +299,52 @@ private fun SnapshotDetailsCard(
             )
             if (!storeName.isNullOrBlank()) {
                 Text(
-                    "Источник (лист магазина): $storeName",
+                    "Лист магазина: $storeName",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-            Text(
-                formatMoney(snapshot.currentSalary),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            if (change?.salaryDelta != null) {
+            if (!roleSubtitle.isNullOrBlank()) {
                 Text(
-                    "Прибавка к прошлому снимку: ${formatSignedMoney(change.salaryDelta)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = deltaColor(change.salaryDelta),
+                    roleSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+
+            // Выделенная «Текущая ЗП» — главное число снимка.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                        shape = RoundedCornerShape(20.dp),
+                    )
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    "Текущая ЗП",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    formatMoney(snapshot.currentSalary),
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                if (change?.salaryDelta != null) {
+                    Text(
+                        "Прибавка: ${formatSignedMoney(change.salaryDelta)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = deltaColor(change.salaryDelta),
+                    )
+                }
+            }
+
             Text(
                 periodCaption(change),
                 style = MaterialTheme.typography.bodySmall,
@@ -310,17 +352,28 @@ private fun SnapshotDetailsCard(
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
             DetailRow("Оклад", formatMoney(snapshot.oklad))
-            DetailRow("Фикс премия", formatMoney(snapshot.fixedBonus))
-            DetailRow("Премия общая", formatMoney(snapshot.totalBonus))
-            DetailRow("Текущая ЗП", formatMoney(snapshot.currentSalary), highlight = true)
-            DetailRow("Прогноз ЗП", formatMoney(snapshot.forecastSalary))
+            DetailRow("Фикс премия за Уровень", formatMoney(snapshot.fixedBonus))
+            DetailRow("Премия Общая", formatMoney(snapshot.totalBonus))
+            DetailRow("Прогноз ЗП", formatMoney(snapshot.forecastSalary), highlight = true)
+        }
+    }
+}
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+@Composable
+private fun BonusesCard(snapshot: DailySnapshotEntity, previous: DailySnapshotEntity?) {
+    Card(
+        modifier = Modifier.fillMaxWidth().softShadow(),
+        shape = RoundedCornerShape(26.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             Text(
-                "Все категории начислений и премий",
-                style = MaterialTheme.typography.titleSmall,
+                "Премии по категориям",
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -333,14 +386,14 @@ private fun SnapshotDetailsCard(
             }
             if (bonusEntries.isEmpty()) {
                 Text(
-                    "Для этого снимка дополнительные категории не загружены.",
+                    "Для этого снимка нет категорий премий.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
                 if (previous != null) {
                     Text(
-                        "Дельта указана относительно снимка от ${shortDate(previous.date)}",
+                        "Прибавка указана относительно снимка ${shortDate(previous.date)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -365,13 +418,70 @@ private fun SnapshotDetailsCard(
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             entry.delta?.let { delta ->
-                                Text(
-                                    formatSignedMoney(delta),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = deltaColor(delta),
-                                )
+                                if (delta != 0L) {
+                                    Text(
+                                        formatSignedMoney(delta),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = deltaColor(delta),
+                                    )
+                                }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatisticsCard(snapshot: DailySnapshotEntity) {
+    Card(
+        modifier = Modifier.fillMaxWidth().softShadow(),
+        shape = RoundedCornerShape(26.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                "Статистика",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                "Количество и объём работ из блока «Статистика» — не деньги, в премии не складываются.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val stats = remember(snapshot.statsDetails) { StatsBreakdown.parse(snapshot.statsDetails) }
+            if (stats.isEmpty()) {
+                Text(
+                    "Нажмите «Обновить зарплату» на главной — блок «Статистика» загрузится из таблицы.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                stats.forEach { entry ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            entry.label,
+                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            entry.value.replace('.', ','),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
                     }
                 }
             }
@@ -387,6 +497,7 @@ private fun DetailRow(label: String, value: String, highlight: Boolean = false) 
     ) {
         Text(
             label,
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -79,25 +79,36 @@ class SheetsRepository(
 
     private suspend fun syncSalary(url: String, employeeId: Long, storeId: Long?): Int {
         val id = SheetsUrls.extractId(url) ?: return 0
-        // Реальные имена листов; fallback — угаданные месячные (сеть недоступна).
-        val discovered = fetcher.fetchSheetNames(id)
+        // CSV по gid сохраняет колонку «Роль» и раздельные строки шапки (gviz теряет УСМ/СВМ).
+        val gidByName = fetcher.fetchSheetGids(id)
+        val discovered = gidByName.keys.toList().ifEmpty { fetcher.fetchSheetNames(id) }
         val names = discovered.ifEmpty { SheetsUrls.salaryMonthSheetNames() }
             .filter { SheetsUrls.isMonthlySalarySheet(it) || isStoreSheet(it) }
         if (names.isEmpty()) return 0
+
+        val storeNames = names.filter(::isStoreSheet)
+        val monthlyNames = names.filter { SheetsUrls.isMonthlySalarySheet(it) }
+        val fetched = fetcher.fetchStoreSalarySheets(id, storeNames, gidByName) +
+            fetcher.fetchSheets(id, monthlyNames)
+
         val snapshots = mutableListOf<DailySnapshotEntity>()
-        for ((name, csv) in fetcher.fetchSheets(id, names)) {
+        for ((name, csv) in fetched) {
             val rows = CsvParser.parse(csv)
             if (SheetsUrls.isMonthlySalarySheet(name)) {
                 snapshots += SalarySheetParser.parse(rows, employeeId, storeId)
             } else {
                 for (parsed in StoreSalaryParser.parse(rows)) {
-                    val (empId, storeId) = resolver.resolve(parsed.employeeName, name)
+                    val (empId, resolvedStoreId) = resolver.resolve(parsed.employeeName, name)
+                    if (parsed.role.isNotBlank()) {
+                        db.catalogDao().updateEmployeePosition(empId, parsed.role)
+                    }
                     snapshots += DailySnapshotEntity(
                         date = parsed.date, monthKey = parsed.date.take(7),
-                        employeeId = empId, storeId = storeId,
+                        employeeId = empId, storeId = resolvedStoreId,
                         oklad = parsed.oklad, fixedBonus = parsed.fixedBonus,
                         totalBonus = parsed.totalBonus, currentSalary = parsed.currentSalary,
                         forecastSalary = parsed.forecastSalary, bonusDetails = parsed.bonusDetails,
+                        statsDetails = parsed.statsDetails,
                     )
                 }
             }

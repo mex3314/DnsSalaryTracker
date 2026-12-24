@@ -53,7 +53,7 @@ fun SalaryOverview(growth: SalaryGrowth, onClick: (() -> Unit)? = null) {
     val parts = listOf(
         ChartPart("Оклад", growth.oklad, Color(0xFF3B82F6)),
         ChartPart("Фикс. премия", growth.fixedBonus, Color(0xFF8B5CF6)),
-        ChartPart("Прочие начисления", variablePart, Color(0xFFF59E0B)),
+        ChartPart("Премии и доплаты", variablePart, Color(0xFFF59E0B)),
     ).filter { it.value > 0L }.ifEmpty {
         listOf(ChartPart("Текущая зарплата", growth.currentSalary.coerceAtLeast(0L), accent))
     }

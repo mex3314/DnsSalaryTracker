@@ -38,9 +38,9 @@ object SalarySheetParser {
             val details = JSONObject()
             for (col in bonusStart until header.size) {
                 val name = header[col]
-                if (name.isBlank()) continue
+                if (!name.startsWith("премия за ")) continue
                 val value = CsvParser.parseMoney(row.getOrNull(col))
-                if (value != 0L) details.put(name, value)
+                details.put(name, value)
             }
             result.add(
                 DailySnapshotEntity(

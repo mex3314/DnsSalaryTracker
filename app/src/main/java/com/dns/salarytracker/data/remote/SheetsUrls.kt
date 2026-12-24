@@ -27,6 +27,37 @@ object SheetsUrls {
             "?tqx=out:csv&sheet=$encoded"
     }
 
+    /** Сырой CSV по gid: в отличие от gviz, сохраняет текстовую колонку «Роль» и 3 строки шапки. */
+    fun exportCsvGidUrl(spreadsheetId: String, gid: String): String =
+        "https://docs.google.com/spreadsheets/d/$spreadsheetId/export?format=csv&gid=$gid"
+
+    /** Имя листа → gid из бутстрап-данных HTML книги. Не зависит от склеенных заголовков gviz. */
+    fun parseSheetGidPairs(html: String): Map<String, String> {
+        var unescaped = html
+        while (unescaped.contains("\\\"")) {
+            val next = unescaped.replace("\\\"", "\"")
+            if (next == unescaped) break
+            unescaped = next
+        }
+
+        fun decodeEntities(raw: String): String = raw
+            .replace("\\\"", "\"")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&amp;", "&")
+
+        val result = linkedMapOf<String, String>()
+        val regex = Regex("""[,\[]"?(\d{1,12})"?,\[\{"1":\[\[0,0,"(.*?)"\],\[\{""")
+        for (match in regex.findAll(unescaped)) {
+            val gid = match.groupValues[1]
+            val name = decodeEntities(match.groupValues[2]).trim()
+            if (name.isNotBlank()) result[name] = gid
+        }
+        return result
+    }
+
     /** Имена месячных листов «Зарплата за <месяц> <год>»: текущий, назад и вперёд. */
     fun salaryMonthSheetNames(monthsBack: Int = 3, monthsAhead: Int = 1): List<String> {
         val current = YearMonth.now()

@@ -12,8 +12,8 @@ android {
         minSdk = 26
         targetSdk = 35
     buildToolsVersion = "35.0.0"
-        versionCode = 9
-        versionName = "1.8"
+        versionCode = 10
+        versionName = "1.9"
         buildConfigField("String", "GITHUB_OWNER", "\"mex3314\"")
         buildConfigField("String", "GITHUB_REPO", "\"DnsSalaryTracker\"")
     }
@@ -58,6 +58,8 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }
+
+
 
 
 

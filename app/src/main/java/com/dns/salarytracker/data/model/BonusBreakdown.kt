@@ -17,10 +17,17 @@ object BonusBreakdown {
         return runCatching {
             val obj = JSONObject(json)
             obj.keys().asSequence().mapNotNull { key ->
+                if (!isRealBonusKey(key)) return@mapNotNull null
                 val number = obj.opt(key) as? Number ?: return@mapNotNull null
                 key to number.toLong()
             }.toMap()
         }.getOrDefault(emptyMap())
+    }
+
+    /** Даже старые снимки в БД не покажут «Перенос в 1С», «Доля…» или «Статистику» как премию. */
+    fun isRealBonusKey(key: String): Boolean {
+        val cleaned = key.replace('_', ' ').trim().lowercase()
+        return cleaned.startsWith("премия за ") || cleaned == "премия за"
     }
 
     /**
