@@ -283,18 +283,24 @@ private fun CalendarDay(
 ) {
     val accent = LocalAccentColor.current
     val isWork = shift?.isWorkDay == true
+    val isDark = MaterialTheme.colorScheme.surface.red < 0.5f
     val markerColor = shiftColorFor(shift?.shiftType)
     val backgroundColor = when {
-        selected && isWork -> markerColor
+        isWork -> shiftFillFor(shift?.shiftType, isDark)
         selected -> MaterialTheme.colorScheme.primaryContainer
-        isWork -> markerColor.copy(alpha = 0.14f)
         else -> Color.Transparent
     }
     val contentColor = when {
-        selected && isWork -> Color.White
+        isWork && !isDark -> Color(0xFF1E293B)
+        isWork -> Color(0xFFF8FAFC)
         selected -> MaterialTheme.colorScheme.onPrimaryContainer
-        isWork -> MaterialTheme.colorScheme.onSurface
         else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val borderColor = when {
+        selected && isWork -> markerColor
+        today && !selected -> accent
+        isWork && !isDark -> markerColor.copy(alpha = 0.35f)
+        else -> Color.Transparent
     }
     val shape = RoundedCornerShape(13.dp)
 
@@ -304,8 +310,8 @@ private fun CalendarDay(
             .clip(shape)
             .background(backgroundColor)
             .border(
-                width = if (today && !selected) 1.5.dp else 0.dp,
-                color = accent,
+                width = if (selected && isWork) 2.dp else if (today || isWork) 1.dp else 0.dp,
+                color = borderColor,
                 shape = shape,
             )
             .clickable(
@@ -331,7 +337,7 @@ private fun CalendarDay(
                         .padding(top = 2.dp)
                         .size(4.dp)
                         .clip(CircleShape)
-                        .background(if (selected && isWork) Color.White else markerColor),
+                        .background(markerColor),
                 )
             }
         }
@@ -374,7 +380,7 @@ private fun SelectedShiftCard(date: LocalDate, shift: ScheduleShiftEntity?) {
                 Icon(
                     Icons.Outlined.Schedule,
                     contentDescription = null,
-                    tint = if (isOff) MaterialTheme.colorScheme.onSurfaceVariant else accent,
+                    tint = if (isOff) MaterialTheme.colorScheme.onSurfaceVariant else markerColor,
                 )
             }
             Spacer(modifier = Modifier.width(14.dp))
@@ -430,11 +436,20 @@ private fun LegendDot(text: String, color: Color) {
     }
 }
 
+/** Мягкий акцент для точек, легенды и контура выбранной даты. */
 private fun shiftColorFor(type: String?): Color = when (type) {
-    "I" -> Color(0xFF0EA5E9)
-    "II" -> Color(0xFF8B5CF6)
-    "ПС" -> Color(0xFFF59E0B)
+    "I" -> Color(0xFF60A5FA)      // мягкий синий
+    "II" -> Color(0xFFFACC15)     // пастельный жёлтый
+    "ПС" -> Color(0xFFF87171)     // пастельный красный
     else -> Color(0xFF94A3B8)
+}
+
+/** Пастельная заливка дня смены (отдельно для светлой и тёмной темы). */
+private fun shiftFillFor(type: String?, isDark: Boolean): Color = when (type) {
+    "I" -> if (isDark) Color(0xFF1E3A5F) else Color(0xFFDBEAFE)
+    "II" -> if (isDark) Color(0xFF4D4218) else Color(0xFFFEF08A)
+    "ПС" -> if (isDark) Color(0xFF59262C) else Color(0xFFFEE2E2)
+    else -> if (isDark) Color(0xFF334155) else Color(0xFFF1F5F9)
 }
 
 private fun formatMonth(month: YearMonth): String =
