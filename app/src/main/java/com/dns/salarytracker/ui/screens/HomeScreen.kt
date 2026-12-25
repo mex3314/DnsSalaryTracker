@@ -157,7 +157,8 @@ fun HomeScreen(
                         isRefreshing = false
                     }
                 },
-                enabled = !isRefreshing && salaryUrl.isNotBlank(),
+                enabled = !isRefreshing &&
+                    (salaryUrl.isNotBlank() || !settings?.appsScriptUrl.isNullOrBlank()),
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
             ) {
