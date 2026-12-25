@@ -33,6 +33,9 @@ data class AppSettings(
     val backgroundRefresh: Boolean = true,
     val refreshIntervalHours: Int = 12,
     val notifyNewData: Boolean = true,
+    /** Пустые по умолчанию: в сборке нет ни ссылок Apps Script, ни токенов. */
+    val appsScriptUrl: String = "",
+    val appsScriptToken: String = "",
 )
 
 class AppSettingsStore(private val context: Context) {
@@ -50,6 +53,8 @@ class AppSettingsStore(private val context: Context) {
             backgroundRefresh = prefs[Keys.BACKGROUND_REFRESH] ?: true,
             refreshIntervalHours = prefs[Keys.REFRESH_INTERVAL_HOURS] ?: 12,
             notifyNewData = prefs[Keys.NOTIFY_NEW_DATA] ?: true,
+            appsScriptUrl = prefs[Keys.APPS_SCRIPT_URL].orEmpty(),
+            appsScriptToken = prefs[Keys.APPS_SCRIPT_TOKEN].orEmpty(),
         )
     }
 
@@ -65,6 +70,8 @@ class AppSettingsStore(private val context: Context) {
         val BACKGROUND_REFRESH = booleanPreferencesKey("background_refresh")
         val REFRESH_INTERVAL_HOURS = intPreferencesKey("refresh_interval_hours")
         val NOTIFY_NEW_DATA = booleanPreferencesKey("notify_new_data")
+        val APPS_SCRIPT_URL = stringPreferencesKey("apps_script_url")
+        val APPS_SCRIPT_TOKEN = stringPreferencesKey("apps_script_token")
     }
 
     suspend fun read(): AppSettings = settingsFlow.first()
@@ -110,6 +117,13 @@ class AppSettingsStore(private val context: Context) {
             prefs[Keys.BACKGROUND_REFRESH] = backgroundRefresh
             prefs[Keys.REFRESH_INTERVAL_HOURS] = refreshIntervalHours
             prefs[Keys.NOTIFY_NEW_DATA] = notifyNewData
+        }
+    }
+
+    suspend fun saveAppsScript(url: String, token: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.APPS_SCRIPT_URL] = url.trim()
+            prefs[Keys.APPS_SCRIPT_TOKEN] = token.trim()
         }
     }
 }

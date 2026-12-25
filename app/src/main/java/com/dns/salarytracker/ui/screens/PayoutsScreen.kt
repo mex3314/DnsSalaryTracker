@@ -5,34 +5,57 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import android.content.res.Configuration
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -41,6 +64,7 @@ import com.dns.salarytracker.data.local.AppDatabase
 import com.dns.salarytracker.data.local.entity.DailySnapshotEntity
 import com.dns.salarytracker.data.model.BonusBreakdown
 import com.dns.salarytracker.data.model.EmployeeRole
+import com.dns.salarytracker.data.model.HistoryAnchor
 import com.dns.salarytracker.data.model.SnapshotChange
 import com.dns.salarytracker.data.model.SalaryTimeline
 import com.dns.salarytracker.data.model.StatsBreakdown
@@ -48,13 +72,16 @@ import com.dns.salarytracker.ui.components.formatMoney
 import com.dns.salarytracker.ui.components.formatSignedMoney
 import com.dns.salarytracker.ui.components.softShadow
 import kotlinx.coroutines.flow.emptyFlow
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val fullRussianDate = DateTimeFormatter.ofPattern("d MMMM, EEEE", Locale("ru", "RU"))
 private val shortDayMonth = DateTimeFormatter.ofPattern("dd.MM", Locale("ru", "RU"))
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PayoutsScreen(selectedEmployeeId: Long?, requestedDate: String? = null) {
     val context = LocalContext.current
@@ -73,7 +100,19 @@ fun PayoutsScreen(selectedEmployeeId: Long?, requestedDate: String? = null) {
     var expandedDate by remember(selectedEmployeeId) { mutableStateOf<String?>(null) }
     var pendingScrollDate by remember(selectedEmployeeId) { mutableStateOf<String?>(null) }
     var lastHandledRequest by remember(selectedEmployeeId) { mutableStateOf<String?>(null) }
+    var anchorDate by remember(selectedEmployeeId) { mutableStateOf<String?>(null) }
+    var scrollToAnchorCard by remember(selectedEmployeeId) { mutableStateOf(false) }
+    var selectedMonthKey by remember(selectedEmployeeId) { mutableStateOf<String?>(null) }
+    var showDatePicker by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+
+    val anchorResult = remember(sorted, anchorDate) {
+        anchorDate?.let { date -> HistoryAnchor.findAnchor(sorted, date) }
+    }
+    val displayedSnapshots = remember(sorted, selectedMonthKey) {
+        HistoryAnchor.filterByMonth(sorted, selectedMonthKey)
+    }
+    val daysStartIndex = 4 + if (anchorResult != null) 1 else 0
 
     LaunchedEffect(sorted, requestedDate, selectedEmployeeId) {
         if (sorted.isEmpty()) return@LaunchedEffect
@@ -81,17 +120,25 @@ fun PayoutsScreen(selectedEmployeeId: Long?, requestedDate: String? = null) {
         // Раскрываем день только по явному запросу (переход с диаграммы), а не при простом входе на вкладку.
         if (fromRequest != null && lastHandledRequest != fromRequest) {
             lastHandledRequest = fromRequest
+            selectedMonthKey = fromRequest.take(7)
             expandedDate = fromRequest
             pendingScrollDate = fromRequest
         }
     }
 
-    LaunchedEffect(pendingScrollDate, newestFirst) {
+    LaunchedEffect(anchorResult, scrollToAnchorCard) {
+        if (scrollToAnchorCard && anchorResult != null) {
+            // Карточка «Срез на дату» стоит под «За вчера» — индекс 3.
+            listState.animateScrollToItem(3)
+            scrollToAnchorCard = false
+        }
+    }
+
+    LaunchedEffect(pendingScrollDate, displayedSnapshots, daysStartIndex) {
         val target = pendingScrollDate ?: return@LaunchedEffect
-        val index = newestFirst.indexOfFirst { it.date == target }
+        val index = displayedSnapshots.indexOfFirst { it.date == target }
         if (index >= 0) {
-            // 0 — заголовок, 1 — «за вчера», 2 — подпись истории, дни начинаются с индекса 3.
-            listState.animateScrollToItem(3 + index)
+            listState.animateScrollToItem(daysStartIndex + index)
         }
         pendingScrollDate = null
     }
@@ -122,16 +169,44 @@ fun PayoutsScreen(selectedEmployeeId: Long?, requestedDate: String? = null) {
             }
         }
 
+        item(key = "date_nav") {
+            DateMonthNavCard(
+                selectedMonthKey = selectedMonthKey,
+                anchorDate = anchorDate,
+                defaultMonthKey = sorted.lastOrNull()?.monthKey ?: LocalDate.now().toString().take(7),
+                onMonthChange = { selectedMonthKey = it },
+                onPickDateClick = { showDatePicker = true },
+                onShowAllMonths = {
+                    selectedMonthKey = null
+                    anchorDate = null
+                },
+            )
+        }
+
         when {
             selectedEmployeeId == null -> item(key = "empty_employee") {
                 MessageCard("Сначала выберите сотрудника на главном экране.")
             }
             sorted.isEmpty() -> item(key = "empty_snapshots") {
-                MessageCard("Пока нет снимков. Нажмите «Обновить зарплату» на главной, чтобы загрузить данные из таблицы.")
+                MessageCard("Пока нет снимков. Нажмите «Обновить зарплату» на главной или загрузите историю из облака в «Настройках».")
             }
             else -> {
                 item(key = "yesterday_summary") {
                     YesterdaySummaryCard(change = yesterdayChange)
+                }
+
+                if (anchorResult != null) {
+                    item(key = "anchor_summary") {
+                        AnchorSummaryCard(
+                            result = anchorResult,
+                            onOpenDay = { target ->
+                                selectedMonthKey = target.monthKey
+                                expandedDate = target.date
+                                pendingScrollDate = target.date
+                            },
+                            onClose = { anchorDate = null },
+                        )
+                    }
                 }
 
                 item(key = "history_header") {
@@ -140,7 +215,11 @@ fun PayoutsScreen(selectedEmployeeId: Long?, requestedDate: String? = null) {
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         Text(
-                            "Снимки по дням",
+                            if (selectedMonthKey != null) {
+                                "Снимки: ${HistoryAnchor.monthTitle(selectedMonthKey!!)}"
+                            } else {
+                                "Снимки по дням"
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -153,7 +232,15 @@ fun PayoutsScreen(selectedEmployeeId: Long?, requestedDate: String? = null) {
                     }
                 }
 
-                items(newestFirst, key = { "day_${it.date}" }) { snapshot ->
+                if (displayedSnapshots.isEmpty()) {
+                    item(key = "empty_month") {
+                        MessageCard(
+                            "За выбранный месяц снимков пока нет. Выберите другой месяц или загрузите историю из облака в «Настройках».",
+                        )
+                    }
+                }
+
+                items(displayedSnapshots, key = { "day_${it.date}" }) { snapshot ->
                     val isExpanded = expandedDate == snapshot.date
                     val itemChange = remember(sorted, snapshot.date) {
                         SalaryTimeline.changeForDate(sorted, snapshot.date)
@@ -242,6 +329,59 @@ fun PayoutsScreen(selectedEmployeeId: Long?, requestedDate: String? = null) {
                             StatisticsCard(snapshot = snapshot, previous = previous)
                         }
                     }
+                }
+            }
+        }
+    }
+
+    if (showDatePicker) {
+        val context = LocalContext.current
+        val ruConfig = remember(context) {
+            Configuration(context.resources.configuration).apply { setLocale(Locale("ru", "RU")) }
+        }
+        CompositionLocalProvider(LocalConfiguration provides ruConfig) {
+            val initialMillis = remember(anchorDate) {
+                runCatching { LocalDate.parse(anchorDate ?: LocalDate.now().toString()) }
+                    .getOrDefault(LocalDate.now())
+                    .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            }
+            val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+            DatePickerDialog(
+                onDismissRequest = { showDatePicker = false },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val chosen = pickerState.selectedDateMillis?.let { millis ->
+                            Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toString()
+                        }
+                        showDatePicker = false
+                        if (chosen != null) {
+                            anchorDate = chosen
+                            val found = HistoryAnchor.findAnchor(sorted, chosen)?.snapshot
+                            if (found != null) {
+                                selectedMonthKey = found.monthKey
+                                expandedDate = found.date
+                                pendingScrollDate = null
+                                scrollToAnchorCard = true
+                            } else {
+                                selectedMonthKey = chosen.take(7)
+                            }
+                        }
+                    }) { Text("ОК") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDatePicker = false }) { Text("Отмена") }
+                },
+            ) {
+                CompositionLocalProvider(LocalConfiguration provides ruConfig) {
+                    DatePicker(
+                        state = pickerState,
+                        title = {
+                            Text(
+                                "Выберите дату",
+                                modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp),
+                            )
+                        },
+                    )
                 }
             }
         }
@@ -612,3 +752,185 @@ private fun formatFullDate(iso: String): String =
 
 private fun shortDate(iso: String?): String =
     iso?.let { runCatching { LocalDate.parse(it).format(shortDayMonth) }.getOrDefault(it) }.orEmpty()
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DateMonthNavCard(
+    selectedMonthKey: String?,
+    anchorDate: String?,
+    defaultMonthKey: String,
+    onMonthChange: (String?) -> Unit,
+    onPickDateClick: () -> Unit,
+    onShowAllMonths: () -> Unit,
+) {
+    val currentMonth = selectedMonthKey ?: anchorDate?.take(7) ?: defaultMonthKey
+    Card(
+        modifier = Modifier.fillMaxWidth().softShadow(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Outlined.CalendarMonth,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "Просмотр за месяц и на дату",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        "В том числе прошлые месяцы и любой телефон",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { onMonthChange(HistoryAnchor.shiftMonth(currentMonth, -1)) }) {
+                    Icon(Icons.Outlined.ChevronLeft, contentDescription = "Предыдущий месяц")
+                }
+                Text(
+                    HistoryAnchor.monthTitle(currentMonth),
+                    modifier = Modifier.weight(1f),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                IconButton(onClick = { onMonthChange(HistoryAnchor.shiftMonth(currentMonth, 1)) }) {
+                    Icon(Icons.Outlined.ChevronRight, contentDescription = "Следующий месяц")
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = onPickDateClick,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Icon(Icons.Outlined.DateRange, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (anchorDate != null) "Дата: ${shortDate(anchorDate)}" else "Выбрать дату")
+                }
+                if (selectedMonthKey != null || anchorDate != null) {
+                    TextButton(
+                        onClick = onShowAllMonths,
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        Text("Все месяцы")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnchorSummaryCard(
+    result: com.dns.salarytracker.data.model.AnchorResult,
+    onOpenDay: (DailySnapshotEntity) -> Unit,
+    onClose: () -> Unit,
+) {
+    val snapshot = result.snapshot
+    Card(
+        modifier = Modifier.fillMaxWidth().softShadow(),
+        shape = RoundedCornerShape(24.dp),
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Срез на ${HistoryAnchor.formatHumanDate(result.targetDate)}",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                IconButton(onClick = onClose, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Outlined.Close, contentDescription = "Сбросить дату", modifier = Modifier.size(18.dp))
+                }
+            }
+
+            if (!result.isExactDate) {
+                Text(
+                    "Снимка ровно на этот день нет — показан ближайший снимок: ${shortDate(snapshot.date)} (${formatFullDate(snapshot.date)})",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Text(
+                formatMoney(snapshot.currentSalary),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+
+            val change = result.change
+            if (change?.salaryDelta != null && change.previousDate != null) {
+                Text(
+                    "Прибавка к снимку от ${shortDate(change.previousDate)}: ${formatSignedMoney(change.salaryDelta)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = deltaColor(change.salaryDelta),
+                )
+                Text(
+                    "«Премия Общая» за период: ${formatSignedMoney(change.bonusDelta ?: 0L)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    "Это самый ранний сохранённый снимок — предыдущего для сравнения нет.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Text(
+                "Оклад: ${formatMoney(snapshot.oklad)} • Прогноз ЗП: ${formatMoney(snapshot.forecastSalary)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            OutlinedButton(
+                onClick = { onOpenDay(snapshot) },
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Открыть подробно за ${shortDate(snapshot.date)}")
+            }
+        }
+    }
+}
+

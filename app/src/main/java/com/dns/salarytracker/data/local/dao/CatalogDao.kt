@@ -40,6 +40,12 @@ interface CatalogDao {
     @Query("SELECT * FROM stores ORDER BY name ASC")
     fun observeStores(): Flow<List<StoreEntity>>
 
+    @Query("SELECT * FROM employees")
+    suspend fun getAllEmployeesOnce(): List<EmployeeEntity>
+
+    @Query("SELECT * FROM stores")
+    suspend fun getAllStoresOnce(): List<StoreEntity>
+
     @Query("SELECT * FROM stores WHERE key = :key LIMIT 1")
     suspend fun getStoreByKey(key: String): StoreEntity?
 }

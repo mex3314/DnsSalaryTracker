@@ -18,6 +18,9 @@ interface SnapshotDao {
     @Query("SELECT COUNT(*) FROM daily_snapshots")
     suspend fun countSnapshots(): Int
 
+    @Query("SELECT * FROM daily_snapshots ORDER BY date ASC")
+    suspend fun getAllSnapshotsOnce(): List<DailySnapshotEntity>
+
     @Query(
         "SELECT * FROM daily_snapshots WHERE employeeId = :employeeId ORDER BY date ASC",
     )

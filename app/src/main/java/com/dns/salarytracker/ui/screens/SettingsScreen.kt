@@ -164,6 +164,8 @@ fun SettingsScreen() {
             }
         }
 
+        AppsScriptSection()
+
         settings?.let { current ->
             AppearanceSection(
                 themeMode = current.themeMode,

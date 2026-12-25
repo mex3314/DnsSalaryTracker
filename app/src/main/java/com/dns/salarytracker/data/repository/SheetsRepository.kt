@@ -3,12 +3,15 @@ package com.dns.salarytracker.data.repository
 import android.content.Context
 import com.dns.salarytracker.data.local.AppDatabase
 import com.dns.salarytracker.data.local.entity.DailySnapshotEntity
+import com.dns.salarytracker.data.remote.AppsScriptClient
 import com.dns.salarytracker.data.remote.CsvParser
 import com.dns.salarytracker.data.remote.SalarySheetParser
 import com.dns.salarytracker.data.remote.StoreSalaryParser
 import com.dns.salarytracker.data.remote.ScheduleSheetParser
 import com.dns.salarytracker.data.remote.SheetsUrls
+import com.dns.salarytracker.data.settings.AppSettingsStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 
 data class SyncResult(
@@ -24,6 +27,7 @@ class SheetsRepository(
     private val fetcher: SheetsFetcher = SheetsFetcher(),
     private val resolver: CatalogResolver = CatalogResolver(db),
 ) {
+    private val appContext: Context = context.applicationContext
 
     val fileImporter: FileImporter = FileImporter(db, resolver)
 
@@ -78,6 +82,14 @@ class SheetsRepository(
     }
 
     private suspend fun syncSalary(url: String, employeeId: Long, storeId: Long?): Int {
+        val settings = runCatching { AppSettingsStore(appContext).read() }.getOrNull()
+        if (settings != null && settings.appsScriptUrl.isNotBlank()) {
+            val viaScript = runCatching {
+                syncSalaryViaScript(settings.appsScriptUrl, settings.appsScriptToken, employeeId, storeId)
+            }.getOrDefault(0)
+            if (viaScript > 0) return viaScript
+        }
+
         val id = SheetsUrls.extractId(url) ?: return 0
         // CSV по gid сохраняет колонку «Роль» и раздельные строки шапки (gviz теряет УСМ/СВМ).
         val gidByName = fetcher.fetchSheetGids(id)
@@ -114,7 +126,61 @@ class SheetsRepository(
             }
         }
         if (snapshots.isNotEmpty()) db.snapshotDao().upsertSnapshots(snapshots)
+        if (snapshots.isNotEmpty()) {
+            CloudHistoryRepository(appContext, db).backupQuietly(snapshots)
+        }
         return snapshots.size
+    }
+
+    /** Чтение листов напрямую через Apps Script: точные строки и колонка «Роль» без gviz и HTML‑парсинга. */
+    private suspend fun syncSalaryViaScript(
+        scriptUrl: String,
+        token: String,
+        employeeId: Long,
+        storeId: Long?,
+    ): Int = kotlinx.coroutines.coroutineScope {
+        val client = AppsScriptClient()
+        val ping = client.ping(scriptUrl, token)
+        val names = ping.sheets.map { it.first }
+        val storeNames = names.filter(::isStoreSheet)
+        val monthlyNames = names.filter { SheetsUrls.isMonthlySalarySheet(it) }
+        val gidByName = ping.sheets.toMap()
+        val dispatcher = Dispatchers.IO.limitedParallelism(4)
+
+        val storeRows = storeNames.map { name ->
+            async(dispatcher) {
+                name to client.fetchSheetRows(scriptUrl, token, gidByName[name].orEmpty())
+            }
+        }.map { it.await() }
+
+        val snapshots = mutableListOf<DailySnapshotEntity>()
+        for ((name, rows) in storeRows) {
+            for (parsed in StoreSalaryParser.parse(rows)) {
+                val (empId, resolvedStoreId) = resolver.resolve(parsed.employeeName, name)
+                if (parsed.role.isNotBlank()) {
+                    db.catalogDao().updateEmployeePosition(empId, parsed.role)
+                }
+                snapshots += DailySnapshotEntity(
+                    date = parsed.date, monthKey = parsed.date.take(7),
+                    employeeId = empId, storeId = resolvedStoreId,
+                    oklad = parsed.oklad, fixedBonus = parsed.fixedBonus,
+                    totalBonus = parsed.totalBonus, currentSalary = parsed.currentSalary,
+                    forecastSalary = parsed.forecastSalary, bonusDetails = parsed.bonusDetails,
+                    statsDetails = parsed.statsDetails,
+                )
+            }
+        }
+        for (name in monthlyNames) {
+            val gid = gidByName[name] ?: continue
+            val rows = client.fetchSheetRows(scriptUrl, token, gid)
+            snapshots += SalarySheetParser.parse(rows, employeeId, storeId)
+        }
+
+        if (snapshots.isNotEmpty()) {
+            db.snapshotDao().upsertSnapshots(snapshots)
+            CloudHistoryRepository(appContext, db).backupQuietly(snapshots)
+        }
+        snapshots.size
     }
 
     /** Лист магазина: не служебный, не справочник (имя не начинается с «.»), не числовой («1»). */
