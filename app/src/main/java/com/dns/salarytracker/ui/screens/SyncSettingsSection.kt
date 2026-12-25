@@ -66,7 +66,7 @@ fun SyncSettingsSection(
                 SettingSwitchRow(
                     icon = Icons.Outlined.CloudDownload,
                     title = "Сохранённые данные",
-                    subtitle = "Показывать снимки без интернета",
+                    subtitle = "Показывать записи без интернета",
                     checked = offlineCachedData,
                     onChanged = onOfflineChanged,
                 )
@@ -123,7 +123,7 @@ fun SyncSettingsSection(
                 SettingSwitchRow(
                     icon = Icons.Outlined.NotificationsActive,
                     title = "Сообщать о новых данных",
-                    subtitle = "Уведомление о новом снимке зарплаты",
+                    subtitle = "Системное уведомление и событие в колокольчике",
                     checked = notifyNewData,
                     onChanged = onNotifyChanged,
                 )

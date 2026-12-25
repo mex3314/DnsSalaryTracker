@@ -332,7 +332,7 @@ private fun saveAndSync(
                 )
             }
         }.onSuccess {
-            onStatus("Снимок сохранён: зарплата ${it.salarySnapshots}, график ${it.scheduleShifts}.")
+            onStatus("Записи сохранены: зарплата ${it.salarySnapshots}, график ${it.scheduleShifts}.")
         }.onFailure {
             onStatus("Ошибка синхронизации: ${it.message}")
         }

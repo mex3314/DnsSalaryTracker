@@ -42,9 +42,14 @@ import com.dns.salarytracker.data.local.AppDatabase
 import com.dns.salarytracker.data.model.GrowthCalculator
 import com.dns.salarytracker.data.model.SnapshotChange
 import com.dns.salarytracker.data.model.SalaryTimeline
+import com.dns.salarytracker.data.notifications.NotificationStore
+import com.dns.salarytracker.data.notifications.NotificationType
+import com.dns.salarytracker.data.repository.CloudHistoryRepository
 import com.dns.salarytracker.data.repository.SheetsRepository
+import com.dns.salarytracker.data.worker.UpdateNotifications
 import com.dns.salarytracker.data.settings.AppSettingsStore
 import com.dns.salarytracker.ui.components.SalaryOverview
+import com.dns.salarytracker.ui.components.formatMoney
 import com.dns.salarytracker.ui.components.formatSignedMoney
 import com.dns.salarytracker.ui.components.softShadow
 import kotlinx.coroutines.flow.emptyFlow
@@ -121,37 +126,94 @@ fun HomeScreen(
                     scope.launch {
                         isRefreshing = true
                         refreshStatus = ""
+                        val notifyStore = NotificationStore.get(appContext)
+                        val beforeLatest = db.snapshotDao().getLatest(selectedEmployee.id)
+                        val beforeCount = db.snapshotDao().countSnapshots()
                         runCatching {
                             kotlinx.coroutines.withContext(
                                 kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.IO,
                             ) {
-                                SheetsRepository(appContext).syncSalaryOnly(
+                                val repoCount = SheetsRepository(appContext).syncSalaryOnly(
                                     salaryUrl,
                                     settings?.salaryEmployeeId ?: selectedEmployee.id,
                                 )
+                                val scriptUrl = settings?.appsScriptUrl.orEmpty()
+                                if (scriptUrl.isNotBlank()) {
+                                    runCatching {
+                                        CloudHistoryRepository(appContext).downloadAll(
+                                            scriptUrl,
+                                            settings?.appsScriptToken.orEmpty(),
+                                        )
+                                    }
+                                }
+                                repoCount
                             }
                         }.onSuccess { count ->
-                            if (count > 0) {
-                                val yesterdayDate = LocalDate.now().minusDays(1)
-                                val yesterday = db.snapshotDao().getByDate(
-                                    selectedEmployee.id,
-                                    yesterdayDate.toString(),
-                                )
-                                val beforeYesterday = db.snapshotDao().getByDate(
-                                    selectedEmployee.id,
-                                    yesterdayDate.minusDays(1).toString(),
-                                )
+                            val totalCount = db.snapshotDao().countSnapshots()
+                            val addedCount = (totalCount - beforeCount).coerceAtLeast(0)
+                            val afterLatest = db.snapshotDao().getLatest(selectedEmployee.id)
+                            val yesterdayDate = LocalDate.now().minusDays(1)
+                            val yesterday = db.snapshotDao().getByDate(
+                                selectedEmployee.id,
+                                yesterdayDate.toString(),
+                            )
+                            val beforeYesterday = db.snapshotDao().getByDate(
+                                selectedEmployee.id,
+                                yesterdayDate.minusDays(1).toString(),
+                            )
+                            if (count > 0 || totalCount > beforeCount) {
                                 refreshStatus = if (yesterday != null && beforeYesterday != null) {
                                     val delta = yesterday.currentSalary - beforeYesterday.currentSalary
-                                    "Снимки сохранены · прибавка за вчера: ${formatSignedMoney(delta)}"
+                                    "Записи сохранены · прибавка за вчера: ${formatSignedMoney(delta)}"
                                 } else {
-                                    "Снимки сохранены · обновлено записей: $count. Для расчёта за вчера нужны снимки за вчера и позавчера."
+                                    "Записи сохранены · обновлено: $count. Для расчёта за вчера нужны записи за вчера и позавчера."
+                                }
+
+                                val eventBody = buildString {
+                                    append("Загружено записей из таблицы: $count")
+                                    if (addedCount > 0) append(", новых дат: $addedCount")
+                                    if (afterLatest != null) {
+                                        append(". Последняя запись ${afterLatest.date}: ${formatMoney(afterLatest.currentSalary)}")
+                                        if (beforeLatest != null) {
+                                            val delta = afterLatest.currentSalary - beforeLatest.currentSalary
+                                            if (delta != 0L) {
+                                                append(" (${formatSignedMoney(delta)} к прошлой)")
+                                            } else {
+                                                append(" (без изменений)")
+                                            }
+                                        }
+                                    }
+                                    if (yesterday != null && beforeYesterday != null) {
+                                        append(". Прибавка за вчера: ${formatSignedMoney(yesterday.currentSalary - beforeYesterday.currentSalary)}")
+                                    }
+                                }
+                                notifyStore.add(
+                                    type = NotificationType.Salary,
+                                    title = "Зарплата обновлена",
+                                    body = eventBody,
+                                )
+                                if (settings?.notifyNewData != false) {
+                                    UpdateNotifications.showEvent(appContext, "Зарплата обновлена", eventBody)
                                 }
                             } else {
-                                "Новый снимок не создан — проверьте ссылку и доступ к таблице"
+                                refreshStatus = "Новые записи не созданы — проверьте ссылку и доступ к таблице"
+                                notifyStore.add(
+                                    type = NotificationType.Sync,
+                                    title = "Зарплата проверена",
+                                    body = "Новых записей в таблице не найдено. Проверьте ссылку и доступ.",
+                                )
                             }
                         }.onFailure { error ->
-                            refreshStatus = "Не удалось обновить: ${error.message ?: "ошибка сети"}"
+                            val msg = error.message ?: "ошибка сети"
+                            refreshStatus = "Не удалось обновить: $msg"
+                            notifyStore.add(
+                                type = NotificationType.Error,
+                                title = "Ошибка обновления зарплаты",
+                                body = msg,
+                            )
+                            if (settings?.notifyNewData != false) {
+                                UpdateNotifications.showEvent(appContext, "Ошибка обновления зарплаты", msg)
+                            }
                         }
                         connectivityTick++
                         isRefreshing = false
@@ -207,7 +269,7 @@ fun HomeScreen(
                 }
 
                 Text(
-                    "Последний снимок в таблице: ${latestSnapshot?.date.orEmpty()}",
+                    "Последняя запись в таблице: ${latestSnapshot?.date.orEmpty()}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -220,11 +282,11 @@ fun HomeScreen(
                         modifier = Modifier.weight(1f),
                         title = "За вчера",
                         change = yesterdayChange,
-                        missingText = "Нет снимка за вчера",
+                        missingText = "Нет записи за вчера",
                     )
                     HomeDeltaCard(
                         modifier = Modifier.weight(1f),
-                        title = "Последний снимок",
+                        title = "Последняя запись",
                         change = latestChange,
                         missingText = "Нет прибавки",
                     )
@@ -283,7 +345,7 @@ private fun HomeDeltaCard(
                     text = if (change.isExactPreviousDay) {
                         "За день (к позавчерашнему)"
                     } else {
-                        "От снимка ${shortHomeDate(change.previousDate)}"
+                        "От записи ${shortHomeDate(change.previousDate)}"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -301,7 +363,7 @@ private fun HomeDeltaCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    if (change != null) "Нет прошлого снимка для сравнения" else missingText,
+                    if (change != null) "Нет прошлой записи для сравнения" else missingText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

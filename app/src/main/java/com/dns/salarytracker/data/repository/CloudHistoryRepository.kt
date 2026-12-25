@@ -91,12 +91,4 @@ class CloudHistoryRepository(
         if (toSave.isNotEmpty()) db.snapshotDao().upsertSnapshots(toSave)
         toSave.size
     }
-
-    /** Авто‑резервирование свежих снимков в облако. Ошибка облака не должна ломать локальную синхронизацию. */
-    suspend fun backupQuietly(snapshots: List<DailySnapshotEntity>) {
-        if (snapshots.isEmpty()) return
-        val settings = runCatching { settingsStore.read() }.getOrNull() ?: return
-        if (settings.appsScriptUrl.isBlank()) return
-        runCatching { uploadAll(settings.appsScriptUrl, settings.appsScriptToken) }
-    }
 }

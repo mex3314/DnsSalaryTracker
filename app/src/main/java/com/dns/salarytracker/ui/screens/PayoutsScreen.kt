@@ -155,14 +155,14 @@ fun PayoutsScreen(selectedEmployeeId: Long?, requestedDate: String? = null) {
         item(key = "title") {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    "Выплаты и снимки",
+                    "Выплаты по дням",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     if (sorted.isEmpty()) "Основные значения, премии и статистика"
-                    else "Снимков сохранено: ${sorted.size}",
+                    else "Записей сохранено: ${sorted.size}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -188,7 +188,7 @@ fun PayoutsScreen(selectedEmployeeId: Long?, requestedDate: String? = null) {
                 MessageCard("Сначала выберите сотрудника на главном экране.")
             }
             sorted.isEmpty() -> item(key = "empty_snapshots") {
-                MessageCard("Пока нет снимков. Нажмите «Обновить зарплату» на главной или загрузите историю из облака в «Настройках».")
+                MessageCard("Пока нет записей. Нажмите «Обновить зарплату» на главной или загрузите историю из облака в «Настройках».")
             }
             else -> {
                 item(key = "yesterday_summary") {
@@ -216,9 +216,9 @@ fun PayoutsScreen(selectedEmployeeId: Long?, requestedDate: String? = null) {
                     ) {
                         Text(
                             if (selectedMonthKey != null) {
-                                "Снимки: ${HistoryAnchor.monthTitle(selectedMonthKey!!)}"
+                                "Записи: ${HistoryAnchor.monthTitle(selectedMonthKey!!)}"
                             } else {
-                                "Снимки по дням"
+                                "Записи по дням"
                             },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
@@ -235,7 +235,7 @@ fun PayoutsScreen(selectedEmployeeId: Long?, requestedDate: String? = null) {
                 if (displayedSnapshots.isEmpty()) {
                     item(key = "empty_month") {
                         MessageCard(
-                            "За выбранный месяц снимков пока нет. Выберите другой месяц или загрузите историю из облака в «Настройках».",
+                            "За выбранный месяц записей пока нет. Выберите другой месяц или загрузите историю из облака в «Настройках».",
                         )
                     }
                 }
@@ -425,23 +425,23 @@ private fun YesterdaySummaryCard(change: SnapshotChange?) {
                 )
             } else if (change != null) {
                 Text(
-                    "Снимок за вчера есть, но нет предыдущего снимка",
+                    "Запись за вчера есть, но нет предыдущей записи",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    "Прибавка появится, когда в таблице появится снимок за позавчера или более раннюю дату.",
+                    "Прибавка появится, когда в таблице появится запись за позавчера или более раннюю дату.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
                 Text(
-                    "Нет снимка за вчерашний день",
+                    "Нет записи за вчерашний день",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "Прибавка появится, когда в таблице будут снимки за вчера и предыдущий день.",
+                    "Прибавка появится, когда в таблице будут записи за вчера и предыдущий день.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -561,7 +561,7 @@ private fun BonusesCard(snapshot: DailySnapshotEntity, previous: DailySnapshotEn
             }
             if (bonusEntries.isEmpty()) {
                 Text(
-                    "Для этого снимка нет категорий премий.",
+                    "Для этой записи нет категорий премий.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -728,21 +728,21 @@ private fun deltaColor(value: Long): Color = when {
 }
 
 private fun shortCompareCaption(change: SnapshotChange?): String = when {
-    change?.previousDate == null -> "Первый сохранённый снимок"
+    change?.previousDate == null -> "Первая сохранённая запись"
     change.isExactPreviousDay -> "К прошлому дню (${shortDate(change.previousDate)})"
-    else -> "К снимку ${shortDate(change.previousDate)}"
+    else -> "К записи ${shortDate(change.previousDate)}"
 }
 
 private fun comparisonCaption(change: SnapshotChange?): String = when {
-    change?.previousDate == null -> "Сравнения нет: это первый снимок. Прибавка появится на следующий день."
-    change.isExactPreviousDay -> "Сравнение с прошлым днем — снимком от ${shortDate(change.previousDate)}."
-    else -> "Снимка за прошлый день нет — сравнение со снимком от ${shortDate(change.previousDate)} (период больше 1 дня)."
+    change?.previousDate == null -> "Сравнения нет: это первая запись. Прибавка появится на следующий день."
+    change.isExactPreviousDay -> "Сравнение с прошлым днем — записью от ${shortDate(change.previousDate)}."
+    else -> "Записи за прошлый день нет — сравнение с записью от ${shortDate(change.previousDate)} (период больше 1 дня)."
 }
 
 private fun periodCaption(change: SnapshotChange?): String = when {
-    change == null || change.previousDate == null -> "Нет предыдущего снимка для сравнения"
-    change.isExactPreviousDay -> "Период: относительно снимка за позавчера (${shortDate(change.previousDate)})"
-    else -> "Период: от предыдущего доступного снимка ${shortDate(change.previousDate)} (не за 1 день)"
+    change == null || change.previousDate == null -> "Нет предыдущей записи для сравнения"
+    change.isExactPreviousDay -> "Период: относительно записи за позавчера (${shortDate(change.previousDate)})"
+    else -> "Период: от предыдущей доступной записи ${shortDate(change.previousDate)} (не за 1 день)"
 }
 
 private fun formatFullDate(iso: String): String =
@@ -883,7 +883,7 @@ private fun AnchorSummaryCard(
 
             if (!result.isExactDate) {
                 Text(
-                    "Снимка ровно на этот день нет — показан ближайший снимок: ${shortDate(snapshot.date)} (${formatFullDate(snapshot.date)})",
+                    "Записи ровно на этот день нет — показана ближайшая запись: ${shortDate(snapshot.date)} (${formatFullDate(snapshot.date)})",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -899,7 +899,7 @@ private fun AnchorSummaryCard(
             val change = result.change
             if (change?.salaryDelta != null && change.previousDate != null) {
                 Text(
-                    "Прибавка к снимку от ${shortDate(change.previousDate)}: ${formatSignedMoney(change.salaryDelta)}",
+                    "Прибавка к записи от ${shortDate(change.previousDate)}: ${formatSignedMoney(change.salaryDelta)}",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = deltaColor(change.salaryDelta),
@@ -911,7 +911,7 @@ private fun AnchorSummaryCard(
                 )
             } else {
                 Text(
-                    "Это самый ранний сохранённый снимок — предыдущего для сравнения нет.",
+                    "Это самая ранняя сохранённая запись — предыдущей для сравнения нет.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

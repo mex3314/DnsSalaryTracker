@@ -126,9 +126,7 @@ class SheetsRepository(
             }
         }
         if (snapshots.isNotEmpty()) db.snapshotDao().upsertSnapshots(snapshots)
-        if (snapshots.isNotEmpty()) {
-            CloudHistoryRepository(appContext, db).backupQuietly(snapshots)
-        }
+        // В облачный архив автоматически пишет только автопилот Apps Script — телефон читает архив.
         return snapshots.size
     }
 
@@ -178,7 +176,6 @@ class SheetsRepository(
 
         if (snapshots.isNotEmpty()) {
             db.snapshotDao().upsertSnapshots(snapshots)
-            CloudHistoryRepository(appContext, db).backupQuietly(snapshots)
         }
         snapshots.size
     }

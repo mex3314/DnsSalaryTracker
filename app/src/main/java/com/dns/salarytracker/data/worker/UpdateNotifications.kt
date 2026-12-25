@@ -11,13 +11,22 @@ import android.content.pm.PackageManager
 import android.os.Build
 import com.dns.salarytracker.MainActivity
 import com.dns.salarytracker.R
+import java.util.concurrent.atomic.AtomicInteger
 
 object UpdateNotifications {
     private const val CHANNEL_ID = "salary_updates"
-    private const val NOTIFICATION_ID = 1001
+    private val NEXT_ID = AtomicInteger(1001)
 
     fun showNewSnapshots(context: Context, added: Int) {
         if (added <= 0) return
+        showEvent(
+            context,
+            "DNS | Зарплата — новые данные",
+            "В истории появилось новых записей: $added. Откройте приложение, чтобы посмотреть детали.",
+        )
+    }
+
+    fun showEvent(context: Context, title: String, text: String) {
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
@@ -43,11 +52,12 @@ object UpdateNotifications {
             Notification.Builder(context)
         }
             .setSmallIcon(R.drawable.ic_nav_wallet)
-            .setContentTitle("DNS | Зарплата")
-            .setContentText("Появились новые данные: новых снимков $added")
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .build()
-        manager.notify(NOTIFICATION_ID, notification)
+        manager.notify(NEXT_ID.getAndIncrement(), notification)
     }
 }

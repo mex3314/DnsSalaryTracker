@@ -44,16 +44,16 @@ fun SalaryOverview(growth: SalaryGrowth, onClick: (() -> Unit)? = null) {
         (growth.currentSalary.toFloat() / growth.forecastSalary.toFloat() * 100f).coerceIn(0f, 100f)
     } else 0f
     val reveal = remember { Animatable(0f) }
-    LaunchedEffect(growth.currentSalary, growth.oklad, growth.fixedBonus) {
+    LaunchedEffect(growth.currentSalary, growth.oklad, growth.fixedBonus, growth.totalBonus) {
         reveal.snapTo(0f)
         reveal.animateTo(1f, tween(750, easing = FastOutSlowInEasing))
     }
 
-    val variablePart = (growth.currentSalary - growth.oklad - growth.fixedBonus).coerceAtLeast(0L)
+    // Только реальные колонки таблицы: без выдуманного остатка «Премии и доплаты».
     val parts = listOf(
         ChartPart("Оклад", growth.oklad, Color(0xFF3B82F6)),
         ChartPart("Фикс. премия", growth.fixedBonus, Color(0xFF8B5CF6)),
-        ChartPart("Премии и доплаты", variablePart, Color(0xFFF59E0B)),
+        ChartPart("Премия Общая", growth.totalBonus, Color(0xFFF59E0B)),
     ).filter { it.value > 0L }.ifEmpty {
         listOf(ChartPart("Текущая зарплата", growth.currentSalary.coerceAtLeast(0L), accent))
     }
@@ -136,22 +136,22 @@ fun SalaryOverview(growth: SalaryGrowth, onClick: (() -> Unit)? = null) {
                 }
             }
 
-            Column(
+            Text(
+                "Доля полей таблицы: оклад, фикс. премия и общая премия",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Прогноз ЗП", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(formatMoney(growth.forecastSalary), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Премия Общая", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(formatMoney(growth.totalBonus), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                }
+                Text("Прогноз ЗП", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(formatMoney(growth.forecastSalary), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             }
             if (onClick != null) {
                 Text(
-                    "Нажмите — открыть последний снимок",
+                    "Нажмите — открыть последнюю запись",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                 )

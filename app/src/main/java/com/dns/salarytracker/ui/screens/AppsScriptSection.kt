@@ -169,7 +169,7 @@ fun AppsScriptSection() {
                     }
                     runAction {
                         val count = historyRepo.uploadAll(url.trim(), token.trim())
-                        "В облачную историю сохранено записей: $count. Теперь их можно открыть с любого телефона."
+                        "Разовый перенос: отправлено записей $count. Дальше архив пополняет автопилот Apps Script."
                     }
                 },
                 enabled = !busy,
@@ -178,7 +178,7 @@ fun AppsScriptSection() {
             ) {
                 Icon(Icons.Outlined.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Отправить мою историю в облако")
+                Text("Разово перенести мои старые записи в облако")
             }
 
             OutlinedButton(
@@ -189,7 +189,7 @@ fun AppsScriptSection() {
                     }
                     runAction {
                         val count = historyRepo.downloadAll(url.trim(), token.trim())
-                        "Загружено снимков на это устройство: $count. Откройте «Выплаты» и выберите нужный месяц или дату."
+                        "Загружено записей на это устройство: $count. Откройте «Выплаты» и выберите нужный месяц или дату."
                     }
                 },
                 enabled = !busy,
@@ -222,7 +222,9 @@ fun AppsScriptSection() {
             Text(
                 "В сборку ничего не зашито: без ссылки и токена приложение работает по‑старому. " +
                     "Ссылка и токен хранятся только в настройках этого телефона. " +
-                    "История лежит в отдельной закрытой таблице «DNS Salary History» на вашем Google‑диске.",
+                    "Облачный архив пополняется автоматически каждые 15 минут — телефон только читает его и подтягивает записи при обновлении. " +
+                    "Кнопка переноса нужна один раз для старых дат со старого телефона. " +
+                    "История лежит по месяцам во вкладках YYYY-MM в отдельной таблице «DNS Salary History» на вашем Google‑диске.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -45,6 +45,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dns.salarytracker.data.local.AppDatabase
+import com.dns.salarytracker.data.notifications.NotificationEventList
+import com.dns.salarytracker.data.notifications.NotificationStore
+import com.dns.salarytracker.data.notifications.NotificationType
+import com.dns.salarytracker.data.repository.CloudHistoryRepository
 import com.dns.salarytracker.data.settings.AppSettingsStore
 import com.dns.salarytracker.data.update.AppUpdateCheck
 import com.dns.salarytracker.data.update.AppUpdateInfo
@@ -52,6 +56,7 @@ import com.dns.salarytracker.data.update.AppUpdateManager
 import com.dns.salarytracker.ui.components.AnimatedBackground
 import com.dns.salarytracker.ui.components.GlassNavItem
 import com.dns.salarytracker.ui.components.GlassNavigationBar
+import com.dns.salarytracker.ui.components.NotificationsDialog
 import com.dns.salarytracker.ui.components.SelectionDialog
 import com.dns.salarytracker.ui.components.TopPill
 import com.dns.salarytracker.ui.navigation.DnsDestination
@@ -73,6 +78,11 @@ fun MainScreen() {
     val database = remember { AppDatabase.getInstance(context) }
     val settingsStore = remember { AppSettingsStore(appContext) }
     val updateManager = remember { AppUpdateManager(appContext) }
+    val notificationStore = remember { NotificationStore.get(appContext) }
+    val notificationEvents by notificationStore.events.collectAsStateWithLifecycle()
+    val unreadCount = NotificationEventList.unreadCount(notificationEvents)
+    var showNotifications by rememberSaveable { mutableStateOf(false) }
+    var cloudPullDone by remember { mutableStateOf(false) }
     val settings by settingsStore.settingsFlow.collectAsStateWithLifecycle(initialValue = null)
     val employees by database.catalogDao().observeEmployees()
         .collectAsStateWithLifecycle(initialValue = emptyList())
@@ -191,10 +201,38 @@ fun MainScreen() {
                 downloadedFile = null
                 updateStatus = ""
                 updateDialogOpen = true
+                notificationStore.add(
+                    type = NotificationType.Update,
+                    title = "Доступно обновление приложения",
+                    body = "Версия ${result.update.title} (${result.update.tagName}) готова к установке. Нажмите на событие, чтобы открыть обновление.",
+                )
                 break
             }
             if (!result.retryable) break
             kotlinx.coroutines.delay(3000)
+        }
+    }
+
+    // Когда вставлена ссылка Apps Script — телефон читает облачный архив автопилота при входе.
+    LaunchedEffect(settings?.appsScriptUrl, settings?.appsScriptToken) {
+        val s = settings ?: return@LaunchedEffect
+        if (cloudPullDone) return@LaunchedEffect
+        if (s.appsScriptUrl.isBlank() || s.appsScriptToken.isBlank()) return@LaunchedEffect
+        if (!updateManager.isNetworkAvailable()) return@LaunchedEffect
+        cloudPullDone = true
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val beforeCount = database.snapshotDao().countSnapshots()
+                CloudHistoryRepository(appContext).downloadAll(s.appsScriptUrl, s.appsScriptToken)
+                val added = (database.snapshotDao().countSnapshots() - beforeCount).coerceAtLeast(0)
+                if (added > 0) {
+                    notificationStore.add(
+                        type = NotificationType.Sync,
+                        title = "Облачная история обновлена",
+                        body = "Из архива загружено новых записей на этот телефон: $added. Откройте «Выплаты», чтобы посмотреть.",
+                    )
+                }
+            }
         }
     }
 
@@ -215,8 +253,8 @@ fun MainScreen() {
                     ) { isSettings ->
                         if (!isSettings) {
                             TopPill(
-                                hasNewChanges = false,
-                                onNotificationsClick = { },
+                                hasNewChanges = unreadCount > 0,
+                                onNotificationsClick = { showNotifications = true },
                                 onSelectEmployeeClick = { showPicker = true },
                                 updateAvailable = updateInfo != null,
                                 onUpdateClick = {
@@ -315,6 +353,23 @@ fun MainScreen() {
                 scope.launch { settingsStore.saveViewerEmployeeId(employeeId) }
             },
             onDismiss = { showPicker = false },
+        )
+    }
+
+    if (showNotifications) {
+        NotificationsDialog(
+            events = notificationEvents,
+            onClose = {
+                showNotifications = false
+                notificationStore.markAllRead()
+            },
+            onClear = { notificationStore.clear() },
+            onUpdateClick = {
+                showNotifications = false
+                notificationStore.markAllRead()
+                if (updateInfo != null && !updateBusy) updateDialogOpen = true
+                else checkForUpdates()
+            },
         )
     }
 
