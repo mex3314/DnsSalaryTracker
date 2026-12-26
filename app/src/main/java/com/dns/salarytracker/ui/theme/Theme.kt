@@ -8,6 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
@@ -88,7 +90,16 @@ fun DnsSalaryTrackerTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    CompositionLocalProvider(LocalAccentColor provides accent.value) {
+    // На разных Android пользователи выставляют очень крупный системный шрифт (до 1.5–2.0):
+    // от этого капсулы и кнопки ломаются в две строки. Мягко ограничиваем масштаб шрифта,
+    // сохраняя комфортное чтение и стабильную вёрстку на любом экране.
+    val baseDensity = LocalDensity.current
+    val stableFontScale = baseDensity.fontScale.coerceIn(0.85f, 1.15f)
+    val stableDensity = Density(density = baseDensity.density, fontScale = stableFontScale)
+    CompositionLocalProvider(
+        LocalAccentColor provides accent.value,
+        LocalDensity provides stableDensity,
+    ) {
         MaterialTheme(
             colorScheme = if (dark) darkScheme(accent) else lightScheme(accent),
             typography = Typography,

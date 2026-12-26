@@ -285,18 +285,25 @@ fun PayoutsScreen(selectedEmployeeId: Long?, requestedDate: String? = null) {
                                         formatFullDate(snapshot.date),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Text(
                                         shortCompareCaption(itemChange),
                                         style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
+                                Spacer(Modifier.width(8.dp))
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text(
                                         formatMoney(snapshot.currentSalary),
                                         fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     itemChange?.salaryDelta?.let { delta ->
@@ -789,11 +796,13 @@ private fun DateMonthNavCard(
                     )
                 }
                 Spacer(Modifier.width(12.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         "Просмотр за месяц и на дату",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
@@ -831,8 +840,12 @@ private fun DateMonthNavCard(
                     shape = RoundedCornerShape(16.dp),
                 ) {
                     Icon(Icons.Outlined.DateRange, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (anchorDate != null) "Дата: ${shortDate(anchorDate)}" else "Выбрать дату")
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (anchorDate != null) "Дата: ${shortDate(anchorDate)}" else "Выбрать дату",
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
                 }
                 if (selectedMonthKey != null || anchorDate != null) {
                     TextButton(

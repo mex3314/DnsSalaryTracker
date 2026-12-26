@@ -127,28 +127,42 @@ fun HomeScreen(
                         isRefreshing = true
                         refreshStatus = ""
                         val notifyStore = NotificationStore.get(appContext)
-                        val beforeLatest = db.snapshotDao().getLatest(selectedEmployee.id)
                         val beforeCount = db.snapshotDao().countSnapshots()
                         runCatching {
                             kotlinx.coroutines.withContext(
-                                kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.IO,
+                                kotlinx.coroutines.Dispatchers.IO,
                             ) {
-                                val repoCount = SheetsRepository(appContext).syncSalaryOnly(
-                                    salaryUrl,
-                                    settings?.salaryEmployeeId ?: selectedEmployee.id,
-                                )
                                 val scriptUrl = settings?.appsScriptUrl.orEmpty()
+                                var cloudOk = false
+                                var cloudErr: String? = null
                                 if (scriptUrl.isNotBlank()) {
-                                    runCatching {
+                                    // Облачный архив — эталон зафиксированных дней: подтягиваем его первым.
+                                    val r = runCatching {
                                         CloudHistoryRepository(appContext).downloadAll(
                                             scriptUrl,
                                             settings?.appsScriptToken.orEmpty(),
                                         )
                                     }
+                                    cloudOk = r.isSuccess
+                                    cloudErr = r.exceptionOrNull()?.message
                                 }
-                                repoCount
+                                var addedLive = 0
+                                var liveErr: String? = null
+                                if (salaryUrl.isNotBlank() || scriptUrl.isNotBlank()) {
+                                    val r2 = runCatching {
+                                        SheetsRepository(appContext).syncSalaryOnly(
+                                            salaryUrl,
+                                            settings?.salaryEmployeeId ?: selectedEmployee.id,
+                                        )
+                                    }
+                                    r2.onSuccess { addedLive = it }.onFailure { liveErr = it.message }
+                                }
+                                if (!cloudOk && addedLive == 0 && liveErr != null) {
+                                    throw IllegalStateException(liveErr ?: cloudErr ?: "ошибка сети")
+                                }
+                                addedLive to (cloudOk || addedLive > 0)
                             }
-                        }.onSuccess { count ->
+                        }.onSuccess { (count, ok) ->
                             val totalCount = db.snapshotDao().countSnapshots()
                             val addedCount = (totalCount - beforeCount).coerceAtLeast(0)
                             val afterLatest = db.snapshotDao().getLatest(selectedEmployee.id)
@@ -161,31 +175,22 @@ fun HomeScreen(
                                 selectedEmployee.id,
                                 yesterdayDate.minusDays(1).toString(),
                             )
-                            if (count > 0 || totalCount > beforeCount) {
-                                refreshStatus = if (yesterday != null && beforeYesterday != null) {
-                                    val delta = yesterday.currentSalary - beforeYesterday.currentSalary
-                                    "Записи сохранены · прибавка за вчера: ${formatSignedMoney(delta)}"
-                                } else {
-                                    "Записи сохранены · обновлено: $count. Для расчёта за вчера нужны записи за вчера и позавчера."
-                                }
+                            val yesterdayText = if (yesterday != null && beforeYesterday != null) {
+                                "прибавка за вчера: ${formatSignedMoney(yesterday.currentSalary - beforeYesterday.currentSalary)}"
+                            } else null
 
+                            if (count > 0 || addedCount > 0) {
+                                refreshStatus = if (yesterdayText != null) {
+                                    "Новые записи сохранены · $yesterdayText"
+                                } else {
+                                    "Добавлены новые записи. Прошлые дни сохранены без изменений."
+                                }
                                 val eventBody = buildString {
-                                    append("Загружено записей из таблицы: $count")
-                                    if (addedCount > 0) append(", новых дат: $addedCount")
+                                    append("Добавлены новые записи (дополнительно: $addedCount дат).")
                                     if (afterLatest != null) {
-                                        append(". Последняя запись ${afterLatest.date}: ${formatMoney(afterLatest.currentSalary)}")
-                                        if (beforeLatest != null) {
-                                            val delta = afterLatest.currentSalary - beforeLatest.currentSalary
-                                            if (delta != 0L) {
-                                                append(" (${formatSignedMoney(delta)} к прошлой)")
-                                            } else {
-                                                append(" (без изменений)")
-                                            }
-                                        }
+                                        append(" Последняя запись ${afterLatest.date}: ${formatMoney(afterLatest.currentSalary)}")
                                     }
-                                    if (yesterday != null && beforeYesterday != null) {
-                                        append(". Прибавка за вчера: ${formatSignedMoney(yesterday.currentSalary - beforeYesterday.currentSalary)}")
-                                    }
+                                    if (yesterdayText != null) append(". $yesterdayText.")
                                 }
                                 notifyStore.add(
                                     type = NotificationType.Salary,
@@ -195,8 +200,21 @@ fun HomeScreen(
                                 if (settings?.notifyNewData != false) {
                                     UpdateNotifications.showEvent(appContext, "Зарплата обновлена", eventBody)
                                 }
+                            } else if (ok && afterLatest != null) {
+                                refreshStatus = if (yesterdayText != null) {
+                                    "Новой даты в таблице пока нет · $yesterdayText. Прошлые даты сохранены."
+                                } else {
+                                    "Новой даты в таблице пока нет. Последняя запись ${shortHomeDate(afterLatest.date)}: ${formatMoney(afterLatest.currentSalary)}. Прошлые даты не меняются."
+                                }
+                                notifyStore.add(
+                                    type = NotificationType.Sync,
+                                    title = "Проверка зарплаты выполнена",
+                                    body = "Последняя запись ${afterLatest.date}: ${formatMoney(afterLatest.currentSalary)}" +
+                                        (yesterdayText?.let { ". $it" } ?: "") +
+                                        ". Записи прошлых дней зафиксированы и не перезаписываются.",
+                                )
                             } else {
-                                refreshStatus = "Новые записи не созданы — проверьте ссылку и доступ к таблице"
+                                refreshStatus = "Новые записи не найдены — проверьте ссылку и доступ к таблице"
                                 notifyStore.add(
                                     type = NotificationType.Sync,
                                     title = "Зарплата проверена",
@@ -327,6 +345,8 @@ private fun HomeDeltaCard(
                 title,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             val delta = change?.salaryDelta
@@ -335,6 +355,7 @@ private fun HomeDeltaCard(
                     formatSignedMoney(delta),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
                     color = when {
                         delta > 0L -> Color(0xFF16A34A)
                         delta < 0L -> Color(0xFFDC2626)

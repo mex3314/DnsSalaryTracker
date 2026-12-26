@@ -1,6 +1,8 @@
 package com.dns.salarytracker.data.local.dao
 
 import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Upsert
 import com.dns.salarytracker.data.local.entity.DailySnapshotEntity
@@ -8,6 +10,10 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface SnapshotDao {
+
+    /** Вставляет только даты, которых ещё нет в базе: прошлые дни не перезаписываются новым срезом. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertSnapshotsIgnore(snapshots: List<DailySnapshotEntity>): List<Long>
 
     @Upsert
     suspend fun upsertSnapshot(snapshot: DailySnapshotEntity)

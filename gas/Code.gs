@@ -5,7 +5,7 @@
  *  1) action=ping   — проверка связи, список листов книги и размер облачной истории.
  *  2) action=sheet  — точные строки листа по gid (как они отображаются в таблице, без склейки gviz и потери УСМ/СВМ).
  *  3) action=history (GET) — все облачные снимки истории (с любого телефона, в том числе за прошлые месяцы).
- *  4) action=saveSnapshots (POST) — сохранение снимков без дублей (upsert по дате + сотрудник + магазин).
+ *  4) action=saveSnapshots (POST) — дописывание новых дат без перезаписи уже зафиксированной истории (ключ дата + сотрудник + магазин).
  *
  * Настройка:
  *  - Создавать лучше из нужной таблицы: Расширения → Apps Script (тогда источник определяется сам).
@@ -16,7 +16,7 @@
  *  - Publish / Deploy → Web app → Execute as: Me → Who has access: Anyone.
  */
 
-var SCRIPT_VERSION = 4;
+var SCRIPT_VERSION = 5;
 var HISTORY_SHEET_NAME = 'snapshots';
 var HISTORY_HEADERS = [
   'key', 'date', 'employeeName', 'position', 'storeName',
@@ -434,7 +434,7 @@ function getAutoHashes_() {
   try { return JSON.parse(raw) || {}; } catch (e) { return {}; }
 }
 
-function mergeRowsIntoMonthSheet_(sheet, items) {
+function mergeRowsIntoMonthSheet_(sheet, items, onlyNew) {
   var lastRow = sheet.getLastRow();
   var existing = {};
   if (lastRow >= 2) {
@@ -454,6 +454,8 @@ function mergeRowsIntoMonthSheet_(sheet, items) {
     var key = makeSnapshotKey_(date, emp, store);
     var updatedAt = exactNum_(it.updatedAt) || new Date().getTime();
     var prev = existing[key];
+    // История по дате неизменяема: уже сохранённый день никогда не перезаписываем срезом с тем же A2.
+    if (prev && onlyNew) continue;
     if (prev && toNumber_(prev[12]) > updatedAt) continue;
     existing[key] = [
       key, date, emp, String(it.position || ''), store,
@@ -477,7 +479,7 @@ function mergeRowsIntoMonthSheet_(sheet, items) {
   return { saved: accepted, total: out.length };
 }
 
-function saveItemsCore_(items) {
+function saveItemsCore_(items, onlyNew) {
   // Перед сохранением убеждаемся, что старые записи перенесены в месячные вкладки.
   migrateLegacyIfNeeded_();
   var byMonth = {};
@@ -490,7 +492,7 @@ function saveItemsCore_(items) {
   }
   var saved = 0;
   for (var mk in byMonth) {
-    var res = mergeRowsIntoMonthSheet_(getMonthSheet_(mk, true), byMonth[mk]);
+    var res = mergeRowsIntoMonthSheet_(getMonthSheet_(mk, true), byMonth[mk], onlyNew === true);
     saved += res.saved;
   }
   return { saved: saved, total: totalHistoryCount_() };
@@ -535,7 +537,7 @@ function runAutoArchiveInternal_(force, onlySheetName) {
     var lock = LockService.getScriptLock();
     lock.waitLock(25000);
     try {
-      writeRes = saveItemsCore_(changedItems);
+      writeRes = saveItemsCore_(changedItems, true);
     } finally {
       lock.releaseLock();
     }
@@ -566,7 +568,7 @@ function handleSaveSnapshots_(items) {
   var lock = LockService.getScriptLock();
   lock.waitLock(25000);
   try {
-    var res = saveItemsCore_(items);
+    var res = saveItemsCore_(items, true);
     return { ok: true, saved: res.saved, total: res.total };
   } finally {
     lock.releaseLock();

@@ -125,9 +125,9 @@ class SheetsRepository(
                 }
             }
         }
-        if (snapshots.isNotEmpty()) db.snapshotDao().upsertSnapshots(snapshots)
-        // В облачный архив автоматически пишет только автопилот Apps Script — телефон читает архив.
-        return snapshots.size
+        val inserted = if (snapshots.isNotEmpty()) db.snapshotDao().insertSnapshotsIgnore(snapshots) else emptyList()
+        // Прошлые дни не перезаписываются новым срезом с той же датой в шапке листа.
+        return inserted.count { it > 0L }
     }
 
     /** Чтение листов напрямую через Apps Script: точные строки и колонка «Роль» без gviz и HTML‑парсинга. */
@@ -174,10 +174,10 @@ class SheetsRepository(
             snapshots += SalarySheetParser.parse(rows, employeeId, storeId)
         }
 
-        if (snapshots.isNotEmpty()) {
-            db.snapshotDao().upsertSnapshots(snapshots)
-        }
-        snapshots.size
+        if (snapshots.isEmpty()) return@coroutineScope 0
+        // Пишем только новые даты: если дата из шапки уже зафиксирована в истории — оставляем исходную запись.
+        val inserted = db.snapshotDao().insertSnapshotsIgnore(snapshots)
+        inserted.count { it > 0L }
     }
 
     /** Лист магазина: не служебный, не справочник (имя не начинается с «.»), не числовой («1»). */
